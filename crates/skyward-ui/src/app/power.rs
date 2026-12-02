@@ -39,6 +39,35 @@ impl App {
         self.stir(now);
     }
 
+    /// Put the lock up in place of the page showing, which the swipe on it
+    /// brings back. The panel going dark and being lit again by the power
+    /// key is what asks for it: a page is one touch away from wiping a
+    /// partition, and a hand that finds the key in a pocket should not find
+    /// the page with it.
+    pub(super) fn lock_panel(&mut self) {
+        let showing = self.screen();
+        if showing == Screen::Lock {
+            return;
+        }
+        self.before_lock = showing;
+        let top = self.top_mut();
+        top.0 = Screen::Lock;
+        top.1 = 0.0;
+        self.dirty = true;
+    }
+
+    /// The swipe on the lock done: the page that was showing comes back.
+    pub(super) fn unlock_panel(&mut self) {
+        if self.screen() != Screen::Lock {
+            return;
+        }
+        let back = self.before_lock;
+        let top = self.top_mut();
+        top.0 = back;
+        top.1 = 0.0;
+        self.dirty = true;
+    }
+
     /// A charger or a computer was attached, `cable_in`, or taken away: the
     /// dark panel lights, and a lit one stays at full brightness for the
     /// screen-off time from now, as on the phone's own system. A cable

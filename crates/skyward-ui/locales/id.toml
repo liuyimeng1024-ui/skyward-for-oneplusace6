@@ -1244,3 +1244,6 @@ none = "Tidak ada yang dapat diinstal di sini"
 no_usb_drive = "Tidak ada drive USB"
 connect_usb_drive = "Hubungkan drive USB melalui OTG untuk melihat filenya di sini."
 usb_drive_format = "Gunakan drive USB berformat FAT32 atau exFAT. {why}"
+
+[lock]
+swipe = "Geser ke atas untuk membuka"

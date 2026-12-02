@@ -1244,3 +1244,6 @@ none = "暂无可安装的文件"
 no_usb_drive = "未连接 U 盘"
 connect_usb_drive = "通过 OTG 连接 U 盘后，将在此显示其中的文件。"
 usb_drive_format = "请使用 FAT32 或 exFAT 格式的 U 盘。{why}"
+
+[lock]
+swipe = "上滑解锁"

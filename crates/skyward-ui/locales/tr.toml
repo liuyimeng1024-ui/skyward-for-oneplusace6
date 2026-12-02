@@ -1251,3 +1251,6 @@ none = "Burada yüklenecek bir şey yok"
 no_usb_drive = "USB bellek yok"
 connect_usb_drive = "Dosyalarını burada görmek için OTG ile bir USB bellek bağlayın."
 usb_drive_format = "FAT32 veya exFAT olarak biçimlendirilmiş bir USB bellek kullanın. {why}"
+
+[lock]
+swipe = "Kilidi açmak için yukarı kaydırın"

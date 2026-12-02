@@ -78,6 +78,7 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
         Screen::About => about(cx),
         Screen::Specs => specs(cx),
         Screen::ScreenOff => screen_off(cx),
+        Screen::Lock => lock(cx),
         Screen::Search => search(cx),
         Screen::Backup => backup(cx),
         Screen::Restore => restore(cx),
@@ -411,6 +412,32 @@ pub fn screen_off(cx: &Ctx) -> Frame {
         widgets::footnote(&mut c, t, f, y, l.pick(texts::screen_off::STAYS_ON));
     }
     Frame::new(t, c, hits(&times.rows, &picks), l.pick(texts::page::SCREEN_TIMEOUT), top)
+}
+
+/// The panel lit again after going dark: the time, the date, and a swipe up
+/// that opens the page that was showing when it went.
+///
+/// The page is black and holds nothing a touch can press, so that a hand
+/// that found the power key in a pocket finds nothing else there either.
+pub fn lock(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let m = &t.m;
+    let mut c = Canvas::new(m.w, m.h);
+    c.clear(Rgba::rgb(0, 0, 0));
+    // The clock is asked for here rather than carried in: this page is the
+    // one the status bar's own clock would be behind.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let centre = m.w as f32 / 2.0;
+    let time = fmt::clock(now, s.time_zone);
+    let date = fmt::date(l, now, s.time_zone);
+    let (at, hint) = (m.h as f32 * 0.40, m.h as f32 - m.dp(96.0));
+    c.text_center(&f.heading, &time, centre, at, m.dp(78.0), Rgba::rgb(255, 255, 255));
+    c.text_center(&f.body, &date, centre, at + m.dp(56.0), m.row_title_px, Rgba::rgb(168, 168, 168));
+    c.text_center(&f.body, l.pick(texts::lock::SWIPE), centre, hint, m.row_title_px, Rgba::rgb(136, 136, 136));
+    Frame { back: false, header: false, ..Frame::new(t, c, Vec::new(), "", 0.0) }
 }
 
 /// Mount manager: the slot's partitions, each with a switch to mount it

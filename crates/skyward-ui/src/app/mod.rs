@@ -101,6 +101,9 @@ pub enum Screen {
     Specs,
     /// How long the screen stays on with nothing touched.
     ScreenOff,
+    /// The panel lit again after going dark: the clock, and a swipe up that
+    /// opens the page that was showing when it went.
+    Lock,
     /// Finding a feature or partition by name, typed on the screen's own
     /// keyboard.
     Search,
@@ -615,6 +618,9 @@ enum Drag {
     /// A finger that landed just after the panel lit; nothing it does
     /// counts until it lifts.
     Waking,
+    /// A finger on the lock, from where it came down to where it is now:
+    /// lifting once it has gone up the glass far enough opens the page.
+    Unlock { from: f32, to: f32 },
 }
 
 /// Where the keys are on a page.
@@ -749,6 +755,10 @@ const BACKLIGHT_STEP_MS: u64 = 8;
 /// second tap of a wake habit, or the hand reaching for a phone whose
 /// screen an install just lit, should not act. Android's double-tap window.
 const WAKE_GUARD_MS: u64 = 400;
+/// How far up the glass a finger goes on the lock before lifting opens the
+/// page, as a share of the screen's height: far enough that a brush against
+/// it does not, short enough to reach with a thumb.
+const UNLOCK_SWIPE: f32 = 0.08;
 /// A volume key held this long moves the light again, then once every
 /// [`REPEAT_MS`], as the system repeats a key held.
 const REPEAT_DELAY_MS: u64 = 400;
@@ -1135,6 +1145,9 @@ pub struct App {
     /// while other pages show.
     term: Option<Term>,
     display_on: bool,
+    /// The page that was showing when the panel went dark and the lock came
+    /// up: what a swipe on the lock opens.
+    before_lock: Screen,
     /// When the screen was last touched or a key pressed; set on the first
     /// tick, so the time before the UI started does not count.
     active: Option<u64>,
@@ -1234,6 +1247,7 @@ impl App {
             glow: None,
             term: None,
             display_on: true,
+            before_lock: start,
             active: None,
             woke_at: None,
             bright: full_brightness(),

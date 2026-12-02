@@ -4,6 +4,34 @@
 use super::*;
 
 impl App {
+    /// A finger on the lock: coming down, moving, and lifting. Lifting after
+    /// the finger has gone up the glass by [`UNLOCK_SWIPE`] of the screen
+    /// opens the page that was showing when the panel went dark; lifting
+    /// short of that leaves the lock up, as a phone's does.
+    fn swipe_on_the_lock(&mut self, ev: Touch, now: u64) -> Vec<Effect> {
+        match ev {
+            Touch::Down(_, y) => {
+                self.drag = Drag::Unlock { from: y, to: y };
+                self.stir(now);
+            }
+            Touch::Move(_, y) => {
+                if let Drag::Unlock { from, .. } = self.drag {
+                    self.drag = Drag::Unlock { from, to: y };
+                    self.dirty = true;
+                }
+                self.stir(now);
+            }
+            Touch::Up => {
+                if let Drag::Unlock { from, to } = std::mem::replace(&mut self.drag, Drag::Idle)
+                    && from - to >= self.h as f32 * UNLOCK_SWIPE
+                {
+                    self.unlock_panel();
+                }
+            }
+        }
+        Vec::new()
+    }
+
     pub fn touch(&mut self, ev: Touch, f: &Fonts, now: u64) -> Vec<Effect> {
         // A finger on the dark panel lights nothing, as on the phone's own
         // system, where the power key lights it.
@@ -18,6 +46,11 @@ impl App {
                 self.drag = Drag::Waking;
             }
             return Vec::new();
+        }
+        // The lock answers a swipe up, and nothing else: the page under it
+        // stays where it was until the swipe opens it.
+        if self.screen() == Screen::Lock {
+            return self.swipe_on_the_lock(ev, now);
         }
         // A finger landing just after the panel lit only keeps it awake.
         if matches!(ev, Touch::Down(..)) && self.just_woke(now) {
@@ -200,6 +233,9 @@ impl App {
                 }
                 Drag::Waking => self.drag = Drag::Waking,
                 Drag::Held => self.drag = Drag::Held,
+                // A swipe on the lock never reaches here: the lock answers
+                // its own touches, before any of this.
+                Drag::Unlock { .. } => {}
                 Drag::Idle => {}
             },
             Touch::Up => match std::mem::replace(&mut self.drag, Drag::Idle) {
@@ -340,9 +376,12 @@ impl App {
         let mut fx = self.let_chord_go(now);
         if !self.display_on {
             // The power key lights the dark panel, and does only that, as on
-            // the phone's own system; the other keys leave it dark.
+            // the phone's own system; the other keys leave it dark. What it
+            // lights is the lock, not the page that was showing: a page here
+            // is one touch away from wiping a partition.
             if key == Key::Power {
                 self.wake(now);
+                self.lock_panel();
             }
             self.button = Some((key, Press::Spent));
             return fx;

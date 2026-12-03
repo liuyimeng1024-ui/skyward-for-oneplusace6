@@ -122,7 +122,7 @@ impl App {
         erase.progress = None;
         let data_gone = erase.parts.iter().position(|&p| p == Part::Data).is_some_and(|k| k < erase.done);
         if outcome.is_err() || !erase.asked {
-            self.wake(now);
+            self.wake_for_work(now);
         }
         if data_gone {
             self.state.data = Data::Erased;

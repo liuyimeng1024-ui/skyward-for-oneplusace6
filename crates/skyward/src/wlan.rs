@@ -68,6 +68,11 @@ pub enum Command {
     Scan,
     Join { ssid: Vec<u8>, name: String, security: Security, password: String },
     Leave,
+    /// Power the chip up now and leave the WLAN off: the modules, the
+    /// firmware and the handshake that makes the interface take the better
+    /// part of a minute, done while the pages are still coming up rather
+    /// than after the switch is turned.
+    Prepare,
 }
 
 /// What comes to the thread: a command, how asking for an address went,
@@ -109,7 +114,7 @@ impl Worker {
         let (inbox, asked) = worker::telling().context("make the WLAN thread's inbox")?;
         let back = inbox.clone();
         let worker = worker::Worker::start("wlan", move |tell| {
-            let mut s = Station { cfg, modules, libraries, servers, state: Wlan::default(), running: None, back, tell };
+            let mut s = Station { cfg, modules, libraries, servers, state: Wlan::default(), running: None, back, tell, saved: Vec::new(), tried_saved: false };
             s.run(&asked);
         })?;
         Ok(Worker { inbox, worker })
@@ -207,6 +212,13 @@ struct Station {
     /// network reaches, answers to: the thread's own inbox.
     back: Teller<Inbox>,
     tell: Teller<Report>,
+    /// The networks the phone's own system has saved, the one it used last
+    /// first: the WLAN joins one of them as it comes up rather than waiting
+    /// to be told which.
+    saved: Vec<Saved>,
+    /// The saved network has been looked for once since the WLAN was turned
+    /// on: a password that no longer works is not tried again every scan.
+    tried_saved: bool,
 }
 
 impl Station {
@@ -250,6 +262,19 @@ impl Station {
     fn command(&mut self, c: Command) {
         match c {
             Command::On => self.on(),
+            // Nothing is told about it: a chip that does not come up here is
+            // reported when the switch is turned, where the page can say why.
+            Command::Prepare => {
+                let started = Instant::now();
+                match bring_up(&self.cfg, &self.modules) {
+                    Ok(()) => {
+                        let _ = skyward_sys::kmsg(&format!("the WLAN chip is up before the switch, in {:?}", started.elapsed()));
+                    }
+                    Err(e) => {
+                        let _ = skyward_sys::kmsg(&format!("the WLAN chip did not come up before the switch: {e:#}"));
+                    }
+                }
+            }
             Command::Off => self.off(),
             Command::Scan => {
                 if let Some(r) = &self.running {
@@ -291,6 +316,12 @@ impl Station {
             Ok(r) => {
                 self.running = Some(r);
                 self.state.power = Power::On;
+                // What the phone's own system joined last, read now that the
+                // data partition is open, and joined as soon as a scan shows
+                // it in reach.
+                self.saved = saved_networks();
+                self.tried_saved = false;
+                let _ = skyward_sys::kmsg(&format!("the system saved {} networks a recovery can join", self.saved.len()));
                 self.command(Command::Scan);
             }
             Err(e) => {
@@ -400,7 +431,48 @@ impl Station {
         }
         self.state.networks = wlan::networks(&found);
         r.found = found;
+        self.join_saved();
         Ok(())
+    }
+
+    /// Join the best of the networks the phone's own system has saved, if a
+    /// scan has one in reach: a recovery that has just turned the WLAN on
+    /// should not wait to be told which of the phone's own networks to join.
+    ///
+    /// The one with the strongest signal, not the one used last: the point
+    /// is a network that carries, and the phone's own system joins the last
+    /// one it used because it is already out of its pocket where that one
+    /// was. A network with no password is left alone — this recovery runs as
+    /// root, and a network anyone can join is not one to put the phone's own
+    /// files on without being asked. Enhanced Open is kept: it has no
+    /// password but it is encrypted.
+    ///
+    /// It is looked for once per turn of the switch. A saved password that
+    /// no longer opens the network is not tried again on every scan, which
+    /// would keep the page saying it is joining something that refuses it.
+    fn join_saved(&mut self) {
+        if self.tried_saved || self.state.joined.is_some() {
+            return;
+        }
+        let mut best: Option<(&Saved, i32)> = None;
+        for saved in &self.saved {
+            if matches!(saved.security, Security::Open) {
+                continue;
+            }
+            let Some(network) = self.state.networks.iter().find(|n| n.ssid == saved.ssid) else { continue };
+            if best.is_none_or(|(_, signal)| network.signal > signal) {
+                best = Some((saved, network.signal));
+            }
+        }
+        let Some((saved, signal)) = best else { return };
+        self.tried_saved = true;
+        let _ = skyward_sys::kmsg(&format!("joining {}, the strongest saved network in reach at {signal} dBm", saved.name));
+        self.command(Command::Join {
+            ssid: saved.ssid.clone(),
+            name: saved.name.clone(),
+            security: saved.security,
+            password: saved.password.clone(),
+        });
     }
 
     fn joining(&mut self, told: &Told) {
@@ -625,7 +697,13 @@ impl Station {
 
 /// Load the driver where its interface is not there yet, and bring the
 /// interface up.
+/// Held while the chip is being brought up, so that the page turning the
+/// switch on while the start is still preparing waits for it rather than
+/// loading the modules a second time.
+static BRINGING_UP: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn bring_up(cfg: &Config, modules: &[PathBuf]) -> Result<()> {
+    let _held = BRINGING_UP.lock().unwrap_or_else(|e| e.into_inner());
     let net = Path::new("/sys/class/net").join(&cfg.interface);
     if !net.exists() {
         for file in &cfg.firmware {
@@ -643,7 +721,107 @@ fn bring_up(cfg: &Config, modules: &[PathBuf]) -> Result<()> {
             thread::sleep(Duration::from_millis(100));
         }
     }
-    iface::set_up(&cfg.interface, true)
+    // The chip goes away and comes back once as its firmware settles, so the
+    // interface is set up again until it stays: the first attempt can find it
+    // gone between the two, and the config says as much.
+    let until = Instant::now() + INTERFACE_WAIT;
+    loop {
+        match iface::set_up(&cfg.interface, true) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                ensure!(Instant::now() < until, "the {} did not stay up: {e:#}", cfg.interface);
+                thread::sleep(Duration::from_millis(200));
+            }
+        }
+    }
+}
+
+/// Where the phone's own system keeps the networks it has joined, and what
+/// it joined them with. Android 11 keeps them in the Wi-Fi module's own
+/// folder; older systems keep the same file under /data/misc/wifi.
+const SAVED: [&str; 2] = [
+    "/data/misc/apexdata/com.android.wifi/WifiConfigStore.xml",
+    "/data/misc/wifi/WifiConfigStore.xml",
+];
+
+/// One network the system has joined: its name, the password it used, and
+/// how it is secured.
+struct Saved {
+    ssid: Vec<u8>,
+    name: String,
+    password: String,
+    security: Security,
+}
+
+/// The networks the system has saved, the one it used last first, as far as
+/// a recovery can join them: a login of each user's own and WEP are left
+/// out, since a recovery has no account to log in with and does not do WEP.
+fn saved_networks() -> Vec<Saved> {
+    let Some(text) = SAVED.iter().find_map(|path| fs::read_to_string(path).ok()) else { return Vec::new() };
+    let mut out: Vec<(u32, Saved)> = Vec::new();
+    for block in text.split("<Network>").skip(1) {
+        let Some(block) = block.split("</Network>").next() else { continue };
+        let (Some(key), Some(ssid)) = (field(block, "ConfigKey"), field(block, "SSID")) else { continue };
+        // The key ends with how the network is secured: "Act.0"WPA_PSK.
+        let security = match key.rsplit('"').next().unwrap_or_default() {
+            "NONE" => Security::Open,
+            "OWE" => Security::Owe,
+            "SAE" => Security::Sae,
+            "WPA_PSK" | "WPA2_PSK" => Security::Psk,
+            _ => continue,
+        };
+        let password = field(block, "PreSharedKey").unwrap_or_default();
+        // How many starts ago it was last used: the smallest is the latest.
+        let used = integer(block, "NumRebootsSinceLastUse").unwrap_or(u32::MAX);
+        out.push((used, Saved { ssid: ssid.clone().into_bytes(), name: ssid, password, security }));
+    }
+    out.sort_by_key(|(used, _)| *used);
+    out.into_iter().map(|(_, saved)| saved).collect()
+}
+
+/// What the string named `name` in a network's block says, unescaped and
+/// without the quotes the store wraps it in.
+fn field(block: &str, name: &str) -> Option<String> {
+    let open = format!("<string name=\"{name}\">");
+    let at = block.find(&open)? + open.len();
+    let end = block[at..].find("</string>")? + at;
+    let raw = unescape(&block[at..end]);
+    Some(raw.strip_prefix('"').and_then(|s| s.strip_suffix('"')).unwrap_or(&raw).to_string())
+}
+
+/// The number the integer named `name` in a network's block holds.
+fn integer(block: &str, name: &str) -> Option<u32> {
+    let open = format!("<int name=\"{name}\" value=\"");
+    let at = block.find(&open)? + open.len();
+    let end = block[at..].find('"')? + at;
+    block[at..end].parse().ok()
+}
+
+/// The five characters XML writes as entities, back as themselves.
+fn unescape(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut rest = raw;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        let after = &rest[at..];
+        let (text, skip) = if after.starts_with("&quot;") {
+            ("\"", 6)
+        } else if after.starts_with("&apos;") {
+            ("'", 6)
+        } else if after.starts_with("&lt;") {
+            ("<", 4)
+        } else if after.starts_with("&gt;") {
+            (">", 4)
+        } else if after.starts_with("&amp;") {
+            ("&", 5)
+        } else {
+            ("&", 1)
+        };
+        out.push_str(text);
+        rest = &after[skip..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Put a file the driver asks for where the firmware loader looks.
@@ -724,4 +902,48 @@ fn end(child: &mut Child, control: Option<&Control>) {
     }
     let _ = child.kill();
     let _ = child.wait();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What Android 11 writes for one network, cut to the parts read here.
+    const BLOCK: &str = r#"<Network>
+<WifiConfiguration>
+<string name="ConfigKey">&quot;Act.0&quot;WPA_PSK</string>
+<string name="SSID">&quot;Act.0&quot;</string>
+<string name="PreSharedKey">&quot;12345678&quot;</string>
+<int name="NumRebootsSinceLastUse" value="59" />
+</WifiConfiguration>
+</Network>"#;
+
+    fn block(text: &str) -> &str {
+        text.split("<Network>").nth(1).expect("a network").split("</Network>").next().expect("its end")
+    }
+
+    #[test]
+    fn a_saved_network_is_read_as_the_system_wrote_it() {
+        let block = block(BLOCK);
+        assert_eq!(field(block, "SSID").as_deref(), Some("Act.0"), "the quotes the store wraps it in are not part of the name");
+        assert_eq!(field(block, "PreSharedKey").as_deref(), Some("12345678"));
+        assert_eq!(integer(block, "NumRebootsSinceLastUse"), Some(59));
+        let key = field(block, "ConfigKey").expect("a key");
+        assert_eq!(key.rsplit('"').next(), Some("WPA_PSK"), "the key ends with how the network is secured");
+    }
+
+    #[test]
+    fn the_entities_xml_writes_are_read_back_as_themselves() {
+        assert_eq!(unescape("&quot;caf&amp;bar&quot;"), "\"caf&bar\"");
+        assert_eq!(unescape("a &lt;b&gt; c &apos;d&apos;"), "a <b> c 'd'");
+        assert_eq!(unescape("nothing to unescape"), "nothing to unescape");
+        assert_eq!(unescape("a & b"), "a & b", "an ampersand on its own stays one");
+    }
+
+    #[test]
+    fn a_name_the_store_does_not_hold_is_none() {
+        let block = block(BLOCK);
+        assert_eq!(field(block, "NoSuchField"), None);
+        assert_eq!(integer(block, "NoSuchField"), None);
+    }
 }

@@ -61,6 +61,14 @@ pub struct DeviceConfig {
     pub firmware: Option<FirmwarePartition>,
     #[serde(default, rename = "service")]
     pub services: Vec<Service>,
+    /// The phone's own processors to start, by the name their remoteproc
+    /// carries after its address: `adsp` for `3000000.remoteproc-adsp`. They
+    /// are started once the firmware they boot from is reachable, and before
+    /// the modules load, because a driver that talks to one of them gives up
+    /// on it after a second: the charger's fuel gauge is the one that
+    /// matters here, and it answers nothing while the ADSP is off.
+    #[serde(default)]
+    pub subsystems: Vec<String>,
     /// The vibration motor's click, on phones that have one.
     #[serde(default)]
     pub haptics: Option<Haptics>,

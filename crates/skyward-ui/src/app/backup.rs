@@ -142,7 +142,7 @@ impl App {
         let job = self.state.backup_job.as_mut().expect("only work under way ends");
         job.stopping = false;
         job.outcome = Some(end);
-        self.wake(now);
+        self.wake_for_work(now);
         self.refresh();
     }
 

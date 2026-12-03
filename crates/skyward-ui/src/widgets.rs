@@ -1979,8 +1979,49 @@ pub fn confirm(c: &mut Canvas, t: &Theme, f: &Fonts, top: f32, label: &str, dang
     Rect::new(x, top, w, h)
 }
 
-pub fn progress_bar(c: &mut Canvas, t: &Theme, x: f32, y: f32, w: f32, value: f32) {
+/// Where the lock's slide bar sits: the same track [`unlock_bar`] draws, so
+/// that the page and the finger agree on where it is.
+pub fn unlock_track(t: &Theme) -> Rect {
+    unlock_track_at(t.m.w, t.m.h, t.m.px_per_dp)
+}
+
+/// The same track, from the three numbers rather than a whole theme: a
+/// finger moving on the lock asks for it on every event, and building a
+/// theme for each is work the frame does not need.
+pub fn unlock_track_at(w: u32, h: u32, px_per_dp: f32) -> Rect {
+    let dp = |v: f32| v * px_per_dp;
+    let height = dp(56.0);
+    Rect::new(dp(16.0), h as f32 - dp(96.0) - height / 2.0, w as f32 - dp(32.0), height)
+}
+
+/// The lock's slide bar: a knob at the track's left end that goes right as
+/// `progress` runs from 0 to 1, an arrow in it pointing the way, and the
+/// label it uncovers behind it.
+pub fn unlock_bar(c: &mut Canvas, t: &Theme, f: &Fonts, label: &str, progress: f32) -> Rect {
     let m = &t.m;
+    let track = unlock_track(t);
+    let (x, w, h) = (track.x, track.w, track.h);
+    c.fill_round_rect(x, track.y, w, h, h / 2.0, t.pal.badge);
+    // The label sits in the part the knob has left behind.
+    c.text_center_in(&f.heading, label, x + w / 2.0 + h / 4.0, track.y + h / 2.0, m.row_title_px, t.pal.subtitle, w - h * 2.0);
+    let p = progress.clamp(0.0, 1.0);
+    let k = h - m.dp(8.0);
+    let kcx = x + h / 2.0 + (w - h) * p;
+    let kcy = track.y + h / 2.0;
+    if p > 0.0 {
+        // The trail fills from the end the knob started at.
+        c.fill_round_rect(x, track.y, kcx - x + h / 2.0, h, h / 2.0, t.pal.accent.with_alpha(60));
+    }
+    c.fill_circle(kcx, kcy, k / 2.0, t.pal.accent);
+    // An arrow pointing right, the way the knob goes.
+    let s = k * 0.3;
+    c.line(kcx - s * 0.5, kcy, kcx + s * 0.5, kcy, m.stroke, Rgba::rgb(255, 255, 255));
+    c.line(kcx + s * 0.5, kcy, kcx + s * 0.05, kcy - s * 0.45, m.stroke, Rgba::rgb(255, 255, 255));
+    c.line(kcx + s * 0.5, kcy, kcx + s * 0.05, kcy + s * 0.45, m.stroke, Rgba::rgb(255, 255, 255));
+    track
+}
+
+pub fn progress_bar(c: &mut Canvas, t: &Theme, x: f32, y: f32, w: f32, value: f32) {    let m = &t.m;
     let h = m.dp(6.0);
     c.fill_round_rect(x, y, w, h, h / 2.0, t.pal.track);
     c.fill_round_rect(x, y, (w * value.clamp(0.0, 1.0)).max(h), h, h / 2.0, t.pal.accent);

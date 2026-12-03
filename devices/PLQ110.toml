@@ -1,3 +1,10 @@
+# The ADSP, which the charger's fuel gauge answers through: without it the
+# gauge initialises to nothing and every capacity reads zero, which is what
+# the recovery showed before this was here. It is started once the firmware
+# partition is mounted and before the modules load, so that the charger
+# driver finds it up rather than giving up on it after a second.
+subsystems = ["adsp"]
+
 [device]
 # The phone's model number, which is what OnePlus prints on the box and what
 # the settings app calls it; its build answers to ossi in ro.product.device
@@ -114,6 +121,11 @@ load = [
 # The firmware of the WLAN chip, and the apps the secure world loads, are on
 # the modem partition, which the phone mounts at /vendor/firmware_mnt and its
 # own recovery leaves unmounted.
+# The ADSP, which the charger's fuel gauge answers through: without it the
+# gauge initialises to nothing and every capacity reads zero, which is what
+# the recovery showed before this was here. It is started once the firmware
+# partition is mounted and before the modules load, so that the charger
+# driver finds it up rather than giving up on it after a second.
 [firmware]
 partition = "modem"
 

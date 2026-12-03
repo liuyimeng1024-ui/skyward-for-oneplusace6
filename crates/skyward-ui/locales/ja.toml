@@ -529,6 +529,7 @@ failed = "スクリーンショットを保存できませんでした：{why}"
 not_kept = "一時保存したスクリーンショットをギャラリーに保存できませんでした：{why}"
 
 [confirm]
+enter_wipe = "スライドして進む"
 install = "スライドしてインストール"
 repair = "スライドして修復"
 change = "スライドして変更"
@@ -547,6 +548,8 @@ switch_and_reboot = "スライドして切り替えと再起動"
 remove = "スライドして削除"
 
 [page]
+browser = "ブラウザ"
+modules = "モジュール"
 home = "ホーム"
 wlan = "Wi-Fi"
 decrypt = "復号"
@@ -1246,4 +1249,37 @@ connect_usb_drive = "OTG で USB ドライブを接続すると、ここにフ�
 usb_drive_format = "FAT32 または exFAT でフォーマットした USB ドライブを使用してください。{why}"
 
 [lock]
-swipe = "上にスワイプしてロック解除"
+swipe = "右にスライドしてロック解除"
+
+
+[modules]
+install = "モジュールをインストール"
+not_a_zip = "これはモジュールの zip ではありません"
+installing = "{name} をインストール中"
+closed = "先に data パーティションを開いてください"
+title = "KernelSU モジュール"
+none = "インストールされたモジュールはありません"
+note = "システムが起動しないモジュールはここで無効にします。次の起動で読み込まれなくなり、モジュール自体は残ります。"
+on = "有効"
+off = "無効"
+removing = "削除予定"
+id = "ID"
+version = "バージョン"
+author = "作者"
+enabled = "次の起動で読み込む"
+remove = "次の起動で削除"
+remove_note = "システムは次の起動でこのモジュールを削除します。それまでは何も削除されません。"
+enable_note = "無効にしてもモジュールは残ります。次の起動で読み込まれなくなるだけです。"
+gone = "このモジュールは data パーティションにありません"
+
+[web]
+address = "アドレス"
+open = "開く"
+no_page = "開いているページはありません"
+no_address = "先にアドレスを入力してください"
+loading = "読み込み中…"
+back = "戻る"
+
+[wipe_guard]
+line1 = "この画面は、誤って触れたときに次のページが開かないようにするためのものです。"
+line2 = "ここへ来るつもりなら、下のバーをスライドしてください。"

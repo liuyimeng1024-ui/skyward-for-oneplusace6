@@ -544,6 +544,7 @@ failed = "Nie udało się zapisać zrzutu ekranu: {why}"
 not_kept = "Zachowane zrzuty ekranu nie trafiły do galerii: {why}"
 
 [confirm]
+enter_wipe = "Przesuń, aby wejść"
 install = "Przesuń, aby zainstalować"
 repair = "Przesuń, aby naprawić"
 change = "Przesuń, aby zmienić"
@@ -562,6 +563,8 @@ switch_and_reboot = "Przesuń: przełącz i zrestartuj"
 remove = "Przesuń, aby usunąć"
 
 [page]
+browser = "Przeglądarka"
+modules = "Moduły"
 home = "Ekran główny"
 wlan = "Wi-Fi"
 decrypt = "Odszyfrowanie"
@@ -1267,4 +1270,37 @@ connect_usb_drive = "Podłącz dysk USB przez OTG, aby zobaczyć tutaj jego plik
 usb_drive_format = "Użyj dysku USB sformatowanego jako FAT32 lub exFAT. {why}"
 
 [lock]
-swipe = "Przesuń w górę, aby odblokować"
+swipe = "Przesuń w prawo, aby odblokować"
+
+
+[modules]
+install = "Zainstaluj moduł"
+not_a_zip = "To nie jest zip modułu"
+installing = "Instalowanie {name}"
+closed = "Najpierw otwórz partycję data"
+title = "Moduły KernelSU"
+none = "Brak zainstalowanych modułów"
+note = "Moduł, przez który system nie startuje, wyłącza się tutaj: system pominie go przy następnym starcie, a moduł pozostanie zainstalowany."
+on = "Włączony"
+off = "Wyłączony"
+removing = "Do usunięcia"
+id = "Identyfikator"
+version = "Wersja"
+author = "Autor"
+enabled = "Ładowany przy następnym starcie"
+remove = "Usuń przy następnym starcie"
+remove_note = "System usunie moduł przy następnym starcie. Wcześniej nic nie jest usuwane."
+enable_note = "Wyłączenie zostawia moduł zainstalowany: system przestanie go ładować przy następnym starcie."
+gone = "Tego modułu nie ma już na partycji data"
+
+[web]
+address = "Adres"
+open = "Otwórz"
+no_page = "Brak otwartej strony"
+no_address = "Najpierw wpisz adres"
+loading = "Wczytywanie…"
+back = "Wstecz"
+
+[wipe_guard]
+line1 = "Ta blokada jest po to, by przypadkowe dotknięcie nie otworzyło strony za nią."
+line2 = "Jeśli chciałeś tu trafić, przesuń pasek poniżej."

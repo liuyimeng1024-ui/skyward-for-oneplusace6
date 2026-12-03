@@ -539,6 +539,7 @@ failed = "Impossible d’enregistrer la capture\u00A0: {why}"
 not_kept = "Les captures conservées n’ont pas pu aller dans la galerie\u00A0: {why}"
 
 [confirm]
+enter_wipe = "Glissez pour entrer"
 install = "Glisser pour installer"
 repair = "Glisser pour réparer"
 change = "Glisser pour changer"
@@ -557,6 +558,8 @@ switch_and_reboot = "Glisser pour basculer et redémarrer"
 remove = "Glisser pour supprimer"
 
 [page]
+browser = "Navigateur"
+modules = "Modules"
 home = "Accueil"
 wlan = "Wi-Fi"
 decrypt = "Déchiffrement"
@@ -1260,4 +1263,37 @@ connect_usb_drive = "Connectez une clé USB via OTG pour voir ses fichiers ici."
 usb_drive_format = "Utilisez une clé USB formatée en FAT32 ou exFAT. {why}"
 
 [lock]
-swipe = "Glissez vers le haut pour déverrouiller"
+swipe = "Glissez vers la droite pour déverrouiller"
+
+
+[modules]
+install = "Installer un module"
+not_a_zip = "Ce n'est pas un zip de module"
+installing = "Installation de {name}"
+closed = "Ouvrez d'abord la partition de données"
+title = "Modules KernelSU"
+none = "Aucun module installé"
+note = "Un module qui empêche le système de démarrer se désactive ici : le système l'omet au prochain démarrage et le module reste installé."
+on = "Activé"
+off = "Désactivé"
+removing = "Sera supprimé"
+id = "Identifiant"
+version = "Version"
+author = "Auteur"
+enabled = "Chargé au prochain démarrage"
+remove = "Supprimer au prochain démarrage"
+remove_note = "Le système supprime le module au prochain démarrage. Rien n'est supprimé avant."
+enable_note = "Désactiver laisse le module installé : le système cesse de le charger au prochain démarrage."
+gone = "Ce module n'est plus sur la partition de données"
+
+[web]
+address = "Adresse"
+open = "Ouvrir"
+no_page = "Aucune page ouverte"
+no_address = "Saisissez d'abord une adresse"
+loading = "Chargement…"
+back = "Retour"
+
+[wipe_guard]
+line1 = "Cette protection est là pour qu'une touche accidentelle n'ouvre pas la page derrière."
+line2 = "Si vous vouliez venir ici, faites glisser la barre ci-dessous."

@@ -2,6 +2,51 @@
 
 use super::*;
 
+/// What a page is made of, in the order it comes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WebBlock {
+    Text(String),
+    /// A picture, already scaled to the width a page gives it.
+    Image(Canvas),
+}
+
+/// A page of the web as the browser shows it: the address it came from, its
+/// title, what it is made of, and the links it holds.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WebPage {
+    pub url: String,
+    pub title: String,
+    pub blocks: Vec<WebBlock>,
+    pub links: Vec<WebLink>,
+}
+
+/// A link on such a page: what it says, and where it goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WebLink {
+    pub text: String,
+    pub url: String,
+}
+
+/// One of the KernelSU modules the data partition holds: the folder its
+/// program reads, what its `module.prop` says it is, and the two files that
+/// say what the system is to do with it at the next start.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Module {
+    /// The folder's name, which is the module's id.
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub author: String,
+    pub description: String,
+    /// The system is told not to load it: the folder holds `disable`.
+    pub disabled: bool,
+    /// The system is told to take it away at the next start: the folder holds
+    /// `remove`.
+    pub removing: bool,
+    /// The folder holds `update`, which the module's own installer writes.
+    pub updated: bool,
+}
+
 /// Choices the pages show and the user changes, and where installing
 /// stands.
 #[derive(Clone, Debug, PartialEq)]
@@ -36,6 +81,28 @@ pub struct State {
     pub pattern: Vec<usize>,
     /// How far the swipe-to-confirm knob is dragged, 0 to 1.
     pub confirm: f32,
+    /// How far the lock's slide bar has been dragged towards the left, 0 to
+    /// 1: where its knob is drawn.
+    pub unlock: f32,
+    /// The KernelSU modules the data partition holds, as its own program
+    /// reads them, and what can be done with each.
+    pub modules: Vec<Module>,
+    /// The zip being installed as a module, while it is.
+    pub module_installing: Option<String>,
+    /// What the last install of a module came to: the module's name, or why
+    /// it did not go in.
+    pub module_note: Option<String>,
+    /// The address being typed on the browser's own page.
+    pub browser_url: String,
+    /// The page the browser shows, once one has come.
+    pub browser: Option<WebPage>,
+    /// A page is being fetched.
+    pub browser_loading: bool,
+    /// The last page did not come, and why.
+    pub browser_why: Option<String>,
+    /// The pages gone through to reach this one, the last of them first, to
+    /// go back to.
+    pub browser_history: Vec<String>,
     pub install: Install,
     /// Where the package being installed comes from.
     pub source: Source,
@@ -202,6 +269,15 @@ impl Default for State {
             phone_logs: 0,
             pattern: Vec::new(),
             confirm: 0.0,
+            unlock: 0.0,
+            modules: Vec::new(),
+            module_installing: None,
+            module_note: None,
+            browser_url: String::new(),
+            browser: None,
+            browser_loading: false,
+            browser_why: None,
+            browser_history: Vec::new(),
             install: Install::Idle,
             source: Source::Computer,
             package_name: None,
@@ -284,8 +360,8 @@ impl State {
     pub fn folder(&self, screen: Screen) -> &Folder {
         match screen {
             Screen::Files => &self.files,
-            Screen::Choose(Place::Storage) => &self.storage,
-            Screen::Choose(Place::UsbDrive) => &self.drive,
+            Screen::Choose(Place::Storage) | Screen::ChooseModule(Place::Storage) => &self.storage,
+            Screen::Choose(Place::UsbDrive) | Screen::ChooseModule(Place::UsbDrive) => &self.drive,
             other => unreachable!("{other:?} lists no folder"),
         }
     }
@@ -293,8 +369,8 @@ impl State {
     pub(super) fn folder_mut(&mut self, screen: Screen) -> &mut Folder {
         match screen {
             Screen::Files => &mut self.files,
-            Screen::Choose(Place::Storage) => &mut self.storage,
-            Screen::Choose(Place::UsbDrive) => &mut self.drive,
+            Screen::Choose(Place::Storage) | Screen::ChooseModule(Place::Storage) => &mut self.storage,
+            Screen::Choose(Place::UsbDrive) | Screen::ChooseModule(Place::UsbDrive) => &mut self.drive,
             other => unreachable!("{other:?} lists no folder"),
         }
     }

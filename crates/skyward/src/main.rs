@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 #[cfg(target_os = "android")]
 mod backup;
+mod browser;
 #[cfg(target_os = "android")]
 mod decrypt;
 #[cfg(target_os = "android")]
@@ -19,6 +20,7 @@ mod haptics;
 mod input;
 #[cfg(target_os = "android")]
 mod keys;
+mod ksu;
 #[cfg(target_os = "android")]
 mod merge;
 #[cfg(target_os = "android")]
@@ -500,9 +502,53 @@ fn lp(super_dev: &Path, slot: Option<u32>) -> Result<()> {
     Ok(())
 }
 
+/// Where the kernel registers the phone's own processors.
+const REMOTEPROC: &str = "/sys/class/remoteproc";
+/// Where the kernel's firmware loader looks first, and which a recovery's
+/// root has no such folder in: pointed at the firmware the phone keeps, so
+/// that a processor boots without the request going through ueventd.
+const LIB_FIRMWARE: &str = "/lib/firmware";
+
+/// Start the processor whose remoteproc name ends in `-{name}`, and wait for
+/// it to say it is running: it boots from its firmware in the background, and
+/// the modules loaded after this talk to it as soon as they load.
+fn start_subsystem(name: &str) -> Result<()> {
+    // The processor's firmware is asked for by name as it starts, and the
+    // loader looks in /lib/firmware before anywhere else.
+    if !Path::new(LIB_FIRMWARE).exists() {
+        std::fs::create_dir_all("/lib").with_context(|| "make /lib".to_string())?;
+        std::os::unix::fs::symlink(FIRMWARE_SHOWN, LIB_FIRMWARE).with_context(|| format!("link {LIB_FIRMWARE}"))?;
+    }
+    let entries = std::fs::read_dir(REMOTEPROC).with_context(|| format!("read {REMOTEPROC}"))?;
+    for entry in entries.flatten() {
+        let at = entry.path();
+        let said = std::fs::read_to_string(at.join("name")).unwrap_or_default();
+        let said = said.trim().to_string();
+        if !said.ends_with(&format!("-{name}")) {
+            continue;
+        }
+        let state = at.join("state");
+        if std::fs::read_to_string(&state).unwrap_or_default().trim() == "running" {
+            skyward_sys::kmsg(&format!("{said} is running already"))?;
+            return Ok(());
+        }
+        std::fs::write(&state, "start").with_context(|| format!("start {said}"))?;
+        // Ten seconds is far more than a firmware boot takes, and less than
+        // the recovery would spend waiting for something that is not coming.
+        for _ in 0..200 {
+            if std::fs::read_to_string(&state).unwrap_or_default().trim() == "running" {
+                skyward_sys::kmsg(&format!("{said} is running"))?;
+                return Ok(());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        anyhow::bail!("{said} did not come up");
+    }
+    anyhow::bail!("no remoteproc is named {name}")
+}
+
 /// Load `names` from the module sources the configuration lists.
-fn load_modules(cfg: &DeviceConfig, names: &[String]) -> Result<Vec<PathBuf>> {
-    // A source may keep its modules in more than one layout, as system_dlkm
+fn load_modules(cfg: &DeviceConfig, names: &[String]) -> Result<Vec<PathBuf>> {    // A source may keep its modules in more than one layout, as system_dlkm
     // does; every one of them is searched, in the order the source names.
     let dirs = cfg
         .modules
@@ -551,6 +597,12 @@ fn bring_up(cfg: &DeviceConfig, slot: skyward_vab::Slot, found: Result<keys::Fou
     for name in &cfg.partitions.mounted {
         let at = skyward_block::fstab::mount(name)?;
         skyward_sys::kmsg(&format!("{name} is mounted on {}", at.display()))?;
+    }
+    // The phone's own processors, started before the modules load: a driver
+    // that talks to one of them gives up on it after a second, and the
+    // charger's fuel gauge answers nothing while the ADSP is off.
+    for name in &cfg.subsystems {
+        start_subsystem(name)?;
     }
     for path in load_modules(cfg, &cfg.modules.load)? {
         skyward_sys::kmsg(&format!("loaded {}", path.display()))?;
@@ -914,6 +966,7 @@ fn info(config: &str) -> Result<()> {
     println!("panel         = {:?}", i.panel);
     println!("screen        = {:?} in", i.screen);
     println!("os_version    = {:?}", i.os_version);
+    println!("build         = {:?}", i.build);
     println!("android       = {:?}", i.android);
     println!("patch         = {:?}", i.security_patch);
     println!("kernel        = {}", i.kernel);

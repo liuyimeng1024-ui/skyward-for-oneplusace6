@@ -80,7 +80,7 @@ impl App {
         let job = self.state.skyward_job.as_mut().expect("only an update under way ends");
         job.stopping = false;
         job.outcome = Some(end);
-        self.wake(now);
+        self.wake_for_work(now);
         self.refresh();
     }
 }

@@ -534,6 +534,7 @@ failed = "Không lưu được ảnh chụp màn hình: {why}"
 not_kept = "Không đưa được ảnh chụp màn hình đã giữ vào thư viện: {why}"
 
 [confirm]
+enter_wipe = "Vuốt để vào"
 install = "Trượt để cài"
 repair = "Trượt để sửa"
 change = "Trượt để đổi"
@@ -552,6 +553,8 @@ switch_and_reboot = "Trượt để chuyển và khởi động lại"
 remove = "Trượt để gỡ"
 
 [page]
+browser = "Trình duyệt"
+modules = "Mô-đun"
 home = "Trang chủ"
 wlan = "Wi-Fi"
 decrypt = "Giải mã"
@@ -1253,4 +1256,37 @@ connect_usb_drive = "Kết nối ổ USB qua OTG để xem các tệp của nó 
 usb_drive_format = "Hãy dùng ổ USB định dạng FAT32 hoặc exFAT. {why}"
 
 [lock]
-swipe = "Vuốt lên để mở khóa"
+swipe = "Vuốt sang phải để mở khóa"
+
+
+[modules]
+install = "Cài mô-đun"
+not_a_zip = "Đây không phải zip mô-đun"
+installing = "Đang cài {name}"
+closed = "Mở phân vùng data trước"
+title = "Mô-đun KernelSU"
+none = "Chưa cài mô-đun nào"
+note = "Mô-đun làm hệ thống không khởi động được sẽ tắt ở đây: lần khởi động sau hệ thống bỏ qua nó, còn mô-đun vẫn được cài."
+on = "Bật"
+off = "Tắt"
+removing = "Sẽ bị xoá"
+id = "Mã"
+version = "Phiên bản"
+author = "Tác giả"
+enabled = "Được nạp ở lần khởi động sau"
+remove = "Xoá ở lần khởi động sau"
+remove_note = "Hệ thống sẽ xoá mô-đun ở lần khởi động sau. Trước đó không có gì bị xoá."
+enable_note = "Tắt chỉ ngừng nạp mô-đun: nó vẫn được cài và hệ thống bỏ qua ở lần khởi động sau."
+gone = "Mô-đun này không còn trên phân vùng data"
+
+[web]
+address = "Địa chỉ"
+open = "Mở"
+no_page = "Chưa mở trang nào"
+no_address = "Nhập địa chỉ trước"
+loading = "Đang tải…"
+back = "Quay lại"
+
+[wipe_guard]
+line1 = "Lớp chắn này có để một cú chạm nhầm không mở trang phía sau."
+line2 = "Nếu bạn thật sự muốn vào, hãy vuốt thanh bên dưới."

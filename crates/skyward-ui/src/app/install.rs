@@ -151,7 +151,7 @@ impl App {
     /// lights for it.
     pub fn asked_locked(&mut self, user: u32, now: u64) {
         self.state.install = Install::Locked(user);
-        self.wake(now);
+        self.wake_for_work(now);
         self.refresh();
     }
 
@@ -177,7 +177,7 @@ impl App {
             self.state.data = Data::Erased;
         }
         self.state.install = Install::Wiped(outcome);
-        self.wake(now);
+        self.wake_for_work(now);
         if self.screen() == Screen::Installing {
             self.refresh();
         }
@@ -222,7 +222,7 @@ impl App {
             return;
         }
         if matches!(ev, Event::Image { .. } | Event::Ready { .. } | Event::Script | Event::System { .. } | Event::Done(_) | Event::Finished(_)) {
-            self.wake(now);
+            self.wake_for_work(now);
         }
         let install = &mut self.state.install;
         match ev {

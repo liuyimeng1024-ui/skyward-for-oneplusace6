@@ -243,6 +243,11 @@ impl App {
                 self.state.time_zone = k;
                 self.refresh();
             }
+            Action::ModuleToggle(at) => return self.module_toggle(at),
+            Action::ModuleRemove { at, remove } => return self.module_remove(at, remove),
+            Action::BrowserGo => return self.browser_go(now),
+            Action::BrowserLink(at) => return self.browser_link(at),
+            Action::BrowserBack => return self.browser_back(),
             Action::Language(l) => {
                 self.state.lang = l;
                 self.state.language_chosen = true;
@@ -365,7 +370,14 @@ impl App {
             }
             Action::ChooseEntry(i) => {
                 let screen = self.screen();
-                let Screen::Choose(place) = screen else { unreachable!("only a place's folder is chosen in") };
+                // A module is chosen from the same folders an install
+                // package is, and what is done with the file is what the
+                // page that asked for it decides.
+                let (place, module) = match screen {
+                    Screen::Choose(place) => (place, false),
+                    Screen::ChooseModule(place) => (place, true),
+                    other => unreachable!("{other:?} chooses no entry"),
+                };
                 let folder = self.state.folder(screen);
                 let entry = folder.entry(i).clone();
                 let path = folder.inside(&entry.name);
@@ -375,7 +387,12 @@ impl App {
                         self.state.folder_mut(screen).leave(scroll);
                         return vec![Effect::ReadPlace(place, path)];
                     }
-                    FileKind::File | FileKind::Link { folder: false, .. } => return self.install_file(place, path, entry.size, now),
+                    FileKind::File | FileKind::Link { folder: false, .. } => {
+                        return match module {
+                            true => self.install_module(place, path, entry.size, now),
+                            false => self.install_file(place, path, entry.size, now),
+                        };
+                    }
                     FileKind::Special => unreachable!("a place lists no special files"),
                 }
             }
@@ -383,7 +400,7 @@ impl App {
                 let screen = self.screen();
                 if let Some(path) = self.state.folder(screen).ancestor(depth) {
                     return vec![match screen {
-                        Screen::Choose(place) => Effect::ReadPlace(place, path),
+                        Screen::Choose(place) | Screen::ChooseModule(place) => Effect::ReadPlace(place, path),
                         _ => Effect::ReadDir(path),
                     }];
                 }
@@ -571,6 +588,7 @@ impl App {
             Screen::Decrypt => &mut self.state.code,
             Screen::Rename => &mut self.state.new_name,
             Screen::WlanPassword => &mut self.state.password,
+            Screen::BrowserUrl => &mut self.state.browser_url,
             Screen::WlanAdd => {
                 let a = self.state.adding.as_mut().expect("the page adds a network");
                 match a.field {
@@ -613,6 +631,9 @@ impl App {
                         return self.act(Action::Open(first.screen), now);
                     }
                 }
+                // The address goes as it is typed: the page that reads it
+                // says whether it could be opened.
+                Screen::BrowserUrl => return self.browser_go(now),
                 Screen::Decrypt if self.state.code.is_empty() => self.say(l.pick(texts::toast::ENTER_LOCK), now),
                 Screen::Decrypt => {
                     let code = std::mem::take(&mut self.state.code);
@@ -697,6 +718,8 @@ impl App {
         let (l, mut fx) = (self.state.lang, Vec::new());
         match which {
             Confirm::Reboot => fx.push(Effect::Reboot(TARGETS[self.state.reboot])),
+            // The guard opens the page it guards, and does nothing else.
+            Confirm::EnterWipe => self.open(Screen::Wipe),
             Confirm::Wipe => {
                 let chosen: Vec<Wipe> = WIPES.iter().zip(self.state.wipe).filter(|(_, on)| *on).map(|(&w, _)| w).collect();
                 match chosen.is_empty() {

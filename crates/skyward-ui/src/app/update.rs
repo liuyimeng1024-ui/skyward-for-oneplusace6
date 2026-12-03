@@ -82,7 +82,7 @@ impl App {
         job.stopping = false;
         job.outcome = Some(end);
         self.state.have = have;
-        self.wake(now);
+        self.wake_for_work(now);
         self.refresh();
     }
 }

@@ -539,6 +539,7 @@ failed = "Impossibile salvare lo screenshot: {why}"
 not_kept = "Impossibile spostare nella galleria gli screenshot conservati: {why}"
 
 [confirm]
+enter_wipe = "Scorri per entrare"
 install = "Scorri per installare"
 repair = "Scorri per riparare"
 change = "Scorri per cambiare"
@@ -557,6 +558,8 @@ switch_and_reboot = "Scorri per cambiare e riavviare"
 remove = "Scorri per rimuovere"
 
 [page]
+browser = "Browser"
+modules = "Moduli"
 home = "Home"
 wlan = "Wi-Fi"
 decrypt = "Decripta"
@@ -1260,4 +1263,37 @@ connect_usb_drive = "Collega un'unità USB tramite OTG per vederne qui i file."
 usb_drive_format = "Usa un'unità USB formattata in FAT32 o exFAT. {why}"
 
 [lock]
-swipe = "Scorri verso l'alto per sbloccare"
+swipe = "Scorri a destra per sbloccare"
+
+
+[modules]
+install = "Installa un modulo"
+not_a_zip = "Questo non è uno zip di modulo"
+installing = "Installazione di {name}"
+closed = "Apri prima la partizione dati"
+title = "Moduli KernelSU"
+none = "Nessun modulo installato"
+note = "Un modulo che impedisce l'avvio si disattiva qui: il sistema lo salta al prossimo avvio e il modulo resta installato."
+on = "Attivo"
+off = "Disattivo"
+removing = "Da rimuovere"
+id = "Identificativo"
+version = "Versione"
+author = "Autore"
+enabled = "Caricato al prossimo avvio"
+remove = "Rimuovi al prossimo avvio"
+remove_note = "Il sistema rimuove il modulo al prossimo avvio. Prima non viene rimosso nulla."
+enable_note = "Disattivare lascia il modulo installato: il sistema smette di caricarlo al prossimo avvio."
+gone = "Questo modulo non è più sulla partizione dati"
+
+[web]
+address = "Indirizzo"
+open = "Apri"
+no_page = "Nessuna pagina aperta"
+no_address = "Digita prima un indirizzo"
+loading = "Caricamento…"
+back = "Indietro"
+
+[wipe_guard]
+line1 = "Questa protezione c'è perché un tocco accidentale non apra la pagina dietro."
+line2 = "Se volevi venire qui, scorri la barra sotto."

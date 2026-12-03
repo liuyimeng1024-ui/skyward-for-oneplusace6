@@ -610,6 +610,7 @@ not_kept = "Kept screenshots couldn't go to the gallery: {why}"
 
 # The swipe-to-confirm controls.
 [confirm]
+enter_wipe = "Slide to enter"
 install = "Slide to install"
 repair = "Slide to repair"
 change = "Slide to change"
@@ -630,6 +631,8 @@ remove = "Slide to remove"
 # What pages are called, both on the rows that open them and in their own
 # titles.
 [page]
+browser = "Browser"
+modules = "Modules"
 home = "Home"
 wlan = "Wi-Fi"
 decrypt = "Decrypt"
@@ -1406,4 +1409,37 @@ connect_usb_drive = "Connect a USB drive through OTG to see its files here."
 usb_drive_format = "Use a USB drive formatted as FAT32 or exFAT. {why}"
 
 [lock]
-swipe = "Swipe up to unlock"
+swipe = "Slide right to unlock"
+
+
+[modules]
+install = "Install a module"
+not_a_zip = "This is not a module zip"
+installing = "Installing {name}"
+closed = "Open the data partition first"
+title = "KernelSU modules"
+none = "No modules are installed"
+note = "A module that keeps the system from starting is turned off here: the system leaves it out of the next start, and the module stays installed."
+on = "On"
+off = "Off"
+removing = "To be removed"
+id = "Id"
+version = "Version"
+author = "Author"
+enabled = "Loaded at the next start"
+remove = "Remove at the next start"
+remove_note = "The system takes the module away as it next starts. Nothing is removed before that."
+enable_note = "Turning a module off leaves it installed: the system stops loading it as it next starts."
+gone = "This module is no longer on the data partition"
+
+[web]
+address = "Address"
+open = "Open"
+no_page = "No page is open"
+no_address = "Type an address first"
+loading = "Loading…"
+back = "Back"
+
+[wipe_guard]
+line1 = "This guard is here so that a stray touch does not open the page behind it."
+line2 = "If you meant to come here, slide the bar below."

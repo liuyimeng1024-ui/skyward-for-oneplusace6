@@ -42,3 +42,5 @@ skyward-programs = { path = "../skyward-programs" }
 skyward-systems = { path = "../skyward-systems" }
 skyward-net = { path = "../skyward-net" }
 ureq = { version = "=3.5.0", default-features = false }
+png = "0.17.16"
+jpeg-decoder = { version = "0.3.2", default-features = false }

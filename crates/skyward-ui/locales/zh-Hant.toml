@@ -529,6 +529,7 @@ failed = "截圖儲存失敗：{why}"
 not_kept = "暫存的截圖未能存入相簿：{why}"
 
 [confirm]
+enter_wipe = "滑動進入"
 install = "滑動以安裝"
 repair = "滑動以修復"
 change = "滑動以更換"
@@ -547,6 +548,8 @@ switch_and_reboot = "滑動以切換並重新啟動"
 remove = "滑動以刪除"
 
 [page]
+browser = "瀏覽器"
+modules = "模組"
 home = "主頁"
 wlan = "Wi-Fi"
 decrypt = "解密"
@@ -1246,4 +1249,37 @@ connect_usb_drive = "透過 OTG 連接 USB 隨身碟後，將在此顯示其中�
 usb_drive_format = "請使用 FAT32 或 exFAT 格式的 USB 隨身碟。{why}"
 
 [lock]
-swipe = "上滑解鎖"
+swipe = "右滑解鎖"
+
+
+[modules]
+install = "從檔案安裝模組"
+not_a_zip = "這不是模組 zip"
+installing = "正在安裝 {name}"
+closed = "先開啟 data 分區"
+title = "KernelSU 模組"
+none = "沒有已安裝的模組"
+note = "讓系統起不來的模組在這裡關掉：下次啟動時系統不再載入它，模組本身仍然留著。"
+on = "已啟用"
+off = "已停用"
+removing = "待刪除"
+id = "識別"
+version = "版本"
+author = "作者"
+enabled = "下次啟動時載入"
+remove = "下次啟動時刪除"
+remove_note = "系統會在下次啟動時刪掉這個模組。在那之前什麼都不會刪。"
+enable_note = "關掉只是不再載入，模組仍然裝著；下次啟動時系統跳過它。"
+gone = "這個模組已經不在 data 分區上了"
+
+[web]
+address = "網址"
+open = "打開"
+no_page = "還沒有打開頁面"
+no_address = "先輸入網址"
+loading = "正在載入…"
+back = "返回上一頁"
+
+[wipe_guard]
+line1 = "此頁面是為了防止誤觸而加入的防護"
+line2 = "如果你確認這不是誤觸，請滑動下方滑桿進入"

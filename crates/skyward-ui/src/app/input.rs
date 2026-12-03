@@ -4,28 +4,50 @@
 use super::*;
 
 impl App {
-    /// A finger on the lock: coming down, moving, and lifting. Lifting after
-    /// the finger has gone up the glass by [`UNLOCK_SWIPE`] of the screen
-    /// opens the page that was showing when the panel went dark; lifting
-    /// short of that leaves the lock up, as a phone's does.
-    fn swipe_on_the_lock(&mut self, ev: Touch, now: u64) -> Vec<Effect> {
+    /// A finger on the lock: the bar's knob is dragged right, and letting go
+    /// past [`UNLOCK_SLIDE`] of the way opens the page that was showing when
+    /// the panel went dark. Letting go short of it puts the knob back, as a
+    /// phone's does. A finger anywhere else does nothing.
+    fn slide_on_the_lock(&mut self, ev: Touch, now: u64) -> Vec<Effect> {
+        // The three numbers rather than a theme: a finger moving asks for
+        // this on every event, and building a theme for each is work the
+        // frame does not need.
+        let track = widgets::unlock_track_at(self.w, self.h, self.px_per_dp);
+        let run = (track.w - track.h).max(1.0);
         match ev {
-            Touch::Down(_, y) => {
-                self.drag = Drag::Unlock { from: y, to: y };
+            Touch::Down(x, y) => {
+                if track.contains(x, y) {
+                    self.drag = Drag::Unlock { from: x, to: x };
+                }
                 self.stir(now);
             }
-            Touch::Move(_, y) => {
+            Touch::Move(x, _) => {
                 if let Drag::Unlock { from, .. } = self.drag {
-                    self.drag = Drag::Unlock { from, to: y };
-                    self.dirty = true;
+                    let gone = (x - from).max(0.0);
+                    let next = (gone / run).clamp(0.0, 1.0);
+                    // A redraw for a thousandth of the bar is a redraw of a
+                    // whole screen for nothing.
+                    if (next - self.state.unlock).abs() > 1.0 / 256.0 {
+                        self.state.unlock = next;
+                        self.drag = Drag::Unlock { from, to: x };
+                        // Only the rows the bar is on: the clock and the date
+                        // above it do not move while a finger drags.
+                        let (first, end) = ((track.y - 8.0).max(0.0) as u32, (track.y + track.h + 8.0) as u32);
+                        self.refresh_rows(first, end);
+                    }
                 }
                 self.stir(now);
             }
             Touch::Up => {
-                if let Drag::Unlock { from, to } = std::mem::replace(&mut self.drag, Drag::Idle)
-                    && from - to >= self.h as f32 * UNLOCK_SWIPE
-                {
+                let lifted = std::mem::replace(&mut self.drag, Drag::Idle);
+                let done = matches!(lifted, Drag::Unlock { .. }) && self.state.unlock >= UNLOCK_SLIDE;
+                self.state.unlock = 0.0;
+                if done {
                     self.unlock_panel();
+                } else if matches!(lifted, Drag::Unlock { .. }) {
+                    // The knob goes back where it started: only its rows.
+                    let (first, end) = ((track.y - 8.0).max(0.0) as u32, (track.y + track.h + 8.0) as u32);
+                    self.refresh_rows(first, end);
                 }
             }
         }
@@ -47,10 +69,10 @@ impl App {
             }
             return Vec::new();
         }
-        // The lock answers a swipe up, and nothing else: the page under it
-        // stays where it was until the swipe opens it.
+        // The lock answers its slide bar, and nothing else: the page under it
+        // stays where it was until the bar opens it.
         if self.screen() == Screen::Lock {
-            return self.swipe_on_the_lock(ev, now);
+            return self.slide_on_the_lock(ev, now);
         }
         // A finger landing just after the panel lit only keeps it awake.
         if matches!(ev, Touch::Down(..)) && self.just_woke(now) {

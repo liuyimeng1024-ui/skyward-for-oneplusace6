@@ -43,6 +43,7 @@ mod frame;
 mod input;
 mod install;
 mod keys;
+mod ksu;
 mod manager;
 mod mount;
 mod nav;
@@ -58,6 +59,7 @@ mod terminal;
 #[cfg(test)]
 mod testing;
 mod update;
+mod web;
 mod wipe;
 mod wlan;
 
@@ -94,6 +96,9 @@ pub enum Screen {
     /// A place's folders and the files in them that can be installed, to
     /// choose one.
     Choose(Place),
+    /// A place's folders and the zips in them, to choose a KernelSU module
+    /// to install.
+    ChooseModule(Place),
     /// Installing a package, which the computer sends with `adb sideload`
     /// or which is a file chosen in a place, and how it went.
     Installing,
@@ -145,6 +150,22 @@ pub enum Screen {
     /// Where an update the system installed stands, and merging it into
     /// the slot it went to.
     Update,
+    /// The KernelSU modules the data partition holds, and what the system is
+    /// to do with each at the next start.
+    Modules,
+    /// One of them, by its place in [`State::modules`]: what it is, whether
+    /// it is loaded, and whether it is to be taken away.
+    Module(usize),
+    /// A page of the web, read as text.
+    Browser,
+    /// The address to open, typed on the screen's own keyboard.
+    BrowserUrl,
+    /// The guard the wipe page opens behind: what it is for, and the slide
+    /// that opens it, so that a stray touch on the way to it does nothing.
+    WipeGuard,
+    /// A KernelSU module being installed, and what its installer says as it
+    /// goes.
+    ModuleInstalling,
     /// Skyward's newest release, and updating to it: its build for the
     /// phone downloaded and written into the recovery partitions.
     SkywardUpdate,
@@ -206,6 +227,9 @@ pub enum Confirm {
     DeleteEntry,
     /// Delete the backup the restore page shows.
     DeleteBackup,
+    /// The guard before the wipe page: the slide that says this is not a
+    /// stray touch, and opens it.
+    EnterWipe,
     /// Install the update that waits to be agreed to.
     Install,
     /// Install an update that erases all user data after it.
@@ -270,6 +294,18 @@ pub enum Action {
     ScreenOff(usize),
     /// Keep the time zone at this place in [`TIME_ZONES`].
     TimeZone(usize),
+    /// Turn the KernelSU module at this place in [`State::modules`] on or
+    /// off: a module that keeps the system from starting is turned off here.
+    ModuleToggle(usize),
+    /// Tell the system to take the module at this place away at the next
+    /// start, or not to.
+    ModuleRemove { at: usize, remove: bool },
+    /// Open the address typed on the browser's page.
+    BrowserGo,
+    /// Open the link at this place on the page shown.
+    BrowserLink(usize),
+    /// Go back to the page before this one.
+    BrowserBack,
     /// Speak this language.
     Language(Lang),
     /// Tick or untick a part of the backup, by its place in
@@ -448,6 +484,21 @@ pub enum Effect {
     Cancel,
     /// Read the slot's partitions for the mount page, which has just opened.
     ReadMounts,
+    /// Read the KernelSU modules the data partition holds, telling them with
+    /// [`App::modules_read`].
+    ReadModules,
+    /// Leave the module `id` off the next start, or back on it, by the file
+    /// the module's own program reads.
+    ModuleDisable { id: String, disabled: bool },
+    /// Have the system take `id` away at the next start, or keep it.
+    ModuleRemove { id: String, remove: bool },
+    /// Open `url` and read it, telling what came with
+    /// [`App::browser_loaded`] or [`App::browser_failed`].
+    FetchPage(String),
+    /// Install the KernelSU module the zip at `path`, from the top of
+    /// `place`, holds, telling how it went with [`App::module_installed`] or
+    /// [`App::module_install_failed`].
+    InstallModule { place: Place, path: String },
     /// Read what the boot control holds of the slots, telling it with
     /// [`App::set_boot_slots`].
     ReadSlots,
@@ -618,8 +669,9 @@ enum Drag {
     /// A finger that landed just after the panel lit; nothing it does
     /// counts until it lifts.
     Waking,
-    /// A finger on the lock, from where it came down to where it is now:
-    /// lifting once it has gone up the glass far enough opens the page.
+    /// A finger on the lock's slide bar, from where it came down to where it
+    /// is now: letting go once the knob has gone most of the way left opens
+    /// the page.
     Unlock { from: f32, to: f32 },
 }
 
@@ -755,10 +807,10 @@ const BACKLIGHT_STEP_MS: u64 = 8;
 /// second tap of a wake habit, or the hand reaching for a phone whose
 /// screen an install just lit, should not act. Android's double-tap window.
 const WAKE_GUARD_MS: u64 = 400;
-/// How far up the glass a finger goes on the lock before lifting opens the
-/// page, as a share of the screen's height: far enough that a brush against
-/// it does not, short enough to reach with a thumb.
-const UNLOCK_SWIPE: f32 = 0.08;
+/// How far along the lock's slide bar the knob goes before letting go opens
+/// the page, as a share of its travel: far enough that a brush does not,
+/// short enough to reach with a thumb.
+const UNLOCK_SLIDE: f32 = 0.85;
 /// A volume key held this long moves the light again, then once every
 /// [`REPEAT_MS`], as the system repeats a key held.
 const REPEAT_DELAY_MS: u64 = 400;
@@ -788,7 +840,10 @@ const NEAR_SCREENS: f32 = 0.5;
 /// slowing as the cube of the time left, from black over 520 ms slowing as
 /// its square.
 const DARKEN: Ease = Ease::Out(365, 3);
-const BRIGHTEN: Ease = Ease::Out(520, 2);
+/// The content coming up as the panel lights. It used to take half a second,
+/// which is long enough that a hand reaching for the lock finds the glass
+/// still dark under it; short enough now to be a flicker and no more.
+const BRIGHTEN: Ease = Ease::Out(320, 2);
 /// The charging screen comes over the page as the phone's own does, over
 /// 420 ms slowing as the square of the time left, shows this long from
 /// when the cable went in, and goes in 300 ms.
@@ -1148,6 +1203,20 @@ pub struct App {
     /// The page that was showing when the panel went dark and the lock came
     /// up: what a swipe on the lock opens.
     before_lock: Screen,
+    /// That page as it was drawn, kept while the lock is up. Drawing it again
+    /// on the way back would take as long as drawing it the first time, and
+    /// the finger that opened the lock would wait through it.
+    held: Option<Frame>,
+    /// How far down that page was scrolled, for the same reason: the lock
+    /// shows from its top, and the page comes back where it was left.
+    held_scroll: f32,
+    /// The screen lock kept from the last start, with the user it belongs
+    /// to: a start that finds the same user waiting opens their files with
+    /// it rather than asking again.
+    remembered: Option<(u32, String)>,
+    /// The kept screen lock is to be sent at the next tick: the page has
+    /// just been told what waits, and nothing is sent from there.
+    auto_unlock: bool,
     /// When the screen was last touched or a key pressed; set on the first
     /// tick, so the time before the UI started does not count.
     active: Option<u64>,
@@ -1248,6 +1317,10 @@ impl App {
             term: None,
             display_on: true,
             before_lock: start,
+            held: None,
+            held_scroll: 0.0,
+            remembered: None,
+            auto_unlock: false,
             active: None,
             woke_at: None,
             bright: full_brightness(),
@@ -1372,6 +1445,15 @@ impl App {
     /// deadline goes away.
     pub fn tick(&mut self, now: u64) -> Vec<Effect> {
         let mut fx = Vec::new();
+        // A screen lock kept from the last start, sent as soon as the page
+        // knows whose files wait on it: the page sets the flag, and nothing
+        // is sent from there.
+        if std::mem::take(&mut self.auto_unlock)
+            && let Some((user, code)) = self.remembered.clone()
+            && matches!(self.state.data, Data::Locked { user: waiting, .. } if waiting == user)
+        {
+            fx.extend(self.unlock(code));
+        }
         // The key waiting for its partner in a screenshot, left alone long
         // enough, does what it does alone.
         if self.chord.is_some_and(|(_, at)| now >= at + CHORD_MS) {

@@ -133,8 +133,42 @@ fn kept(n: usize) -> Vec<u8> {
     kept.unwrap_or_else(|| Vec::with_capacity(n))
 }
 
-// Drawing primitives take geometry plus style as plain arguments.
-#[allow(clippy::too_many_arguments)]
+/// A canvas held by a page's state, as the pages compare what they show: two
+/// canvases are the same when they hold the same pixels in the same place.
+impl PartialEq for Canvas {
+    fn eq(&self, other: &Self) -> bool {
+        (self.w, self.h, self.top, self.bottom, self.left, self.span) == (other.w, other.h, other.top, other.bottom, other.left, other.span)
+            && self.data == other.data
+    }
+}
+
+impl std::fmt::Debug for Canvas {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Canvas").field("w", &self.w).field("h", &self.h).finish_non_exhaustive()
+    }
+}
+
+/// `src`, `sw` × `sh` of straight-alpha RGBA8, scaled to `w` × `h` by taking/// the nearest pixel: a page shows a picture at the width it gives it, and
+/// what a picture is worth looking at in a recovery does not want a filter
+/// that costs more than the fetch did.
+pub fn scaled(src: &[u8], sw: u32, sh: u32, w: u32, h: u32) -> Vec<u8> {
+    let mut out = vec![0u8; (w as usize) * (h as usize) * 4];
+    if sw == 0 || sh == 0 || w == 0 || h == 0 || src.len() < (sw as usize) * (sh as usize) * 4 {
+        return out;
+    }
+    for y in 0..h as usize {
+        let sy = (y as u64 * sh as u64 / h as u64).min(sh as u64 - 1) as usize;
+        for x in 0..w as usize {
+            let sx = (x as u64 * sw as u64 / w as u64).min(sw as u64 - 1) as usize;
+            let from = (sy * sw as usize + sx) * 4;
+            let to = (y * w as usize + x) * 4;
+            out[to..to + 4].copy_from_slice(&src[from..from + 4]);
+        }
+    }
+    out
+}
+
+// Drawing primitives take geometry plus style as plain arguments.#[allow(clippy::too_many_arguments)]
 impl Canvas {
     pub fn new(w: u32, h: u32) -> Self {
         Self::filled(w, h, Rgba { r: 0, g: 0, b: 0, a: 0 })
@@ -143,6 +177,13 @@ impl Canvas {
     /// A canvas every pixel of which is `color`.
     pub fn filled(w: u32, h: u32, color: Rgba) -> Self {
         Self::band(w, h, 0..h, 0..w, color)
+    }
+
+    /// A canvas of `w` × `h` holding `data`, straight-alpha RGBA8, row by
+    /// row: a picture decoded, ready to be laid on a page.
+    pub fn from_rgba(w: u32, h: u32, data: Vec<u8>) -> Canvas {
+        assert_eq!(data.len(), (w as usize) * (h as usize) * 4, "an image's pixels are four a pixel");
+        Canvas { w, h, data, top: 0, bottom: h, left: 0, span: w }
     }
 
     /// A canvas `w` × `h` that holds only rows `rows` of it, and of those

@@ -39,6 +39,15 @@ impl App {
         self.stir(now);
     }
 
+    /// Light the panel for something other than the power key: a cable going
+    /// in, an install starting, a backup ending. Those are not a hand, so the
+    /// lock does not stand in their way: one that is up goes, and the page
+    /// under it comes back as it was drawn.
+    pub(super) fn wake_for_work(&mut self, now: u64) {
+        self.unlock_panel();
+        self.wake(now);
+    }
+
     /// Put the lock up in place of the page showing, which the swipe on it
     /// brings back. The panel going dark and being lit again by the power
     /// key is what asks for it: a page is one touch away from wiping a
@@ -50,21 +59,34 @@ impl App {
             return;
         }
         self.before_lock = showing;
+        // The page as it stands is kept rather than drawn again later: what
+        // a page costs to draw is what the finger that opened the lock would
+        // wait through, and it has not changed while the panel was dark.
+        self.held = self.frame.take();
+        self.held_scroll = self.top().1;
         let top = self.top_mut();
         top.0 = Screen::Lock;
         top.1 = 0.0;
-        self.dirty = true;
+        self.refresh();
     }
 
-    /// The swipe on the lock done: the page that was showing comes back.
+    /// The swipe on the lock done: the page that was showing comes back, as
+    /// it was drawn.
     pub(super) fn unlock_panel(&mut self) {
         if self.screen() != Screen::Lock {
             return;
         }
-        let back = self.before_lock;
+        let (back, scroll) = (self.before_lock, self.held_scroll);
         let top = self.top_mut();
         top.0 = back;
-        top.1 = 0.0;
+        top.1 = scroll;
+        if let Some(frame) = self.held.take() {
+            self.height = frame.height(&self.theme());
+            self.frame = Some(frame);
+        }
+        self.spots = None;
+        self.shown = None;
+        self.layer = None;
         self.dirty = true;
     }
 
@@ -88,7 +110,7 @@ impl App {
         if self.display_on {
             self.stir(now);
         } else {
-            self.wake(now);
+            self.wake_for_work(now);
         }
     }
 
@@ -136,6 +158,10 @@ impl App {
                 self.state.pattern.clear();
                 self.refresh();
             }
+            Drag::Unlock { .. } => {
+                self.state.unlock = 0.0;
+                self.refresh();
+            }
             _ => {}
         }
         self.drop_button();
@@ -149,6 +175,10 @@ impl App {
         self.row_press = None;
         self.row_art = None;
         self.end_turn();
+        // The lock goes up now, while the panel is dark and nobody is
+        // waiting for it: drawn on the way back, it would hold the finger
+        // that pressed the power key for as long as a page takes to draw.
+        self.lock_panel();
     }
 
     /// A page sliding over another comes to rest at once.

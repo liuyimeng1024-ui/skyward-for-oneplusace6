@@ -171,7 +171,7 @@ impl App {
             self.state.data = Data::Closed;
         }
         if lit {
-            self.wake(now);
+            self.wake_for_work(now);
         }
         self.refresh();
     }

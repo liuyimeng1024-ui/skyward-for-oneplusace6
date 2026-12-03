@@ -2,7 +2,7 @@ use crate::app::{
     Action, BackupAt, BackupEnd, BackupJob, Check, ClashChoice, Confirm, Damage, Data, Dock, DownloadEnd, EraseStop, Field, FileKind,
     FileOp, FileTask, Fold, Folder, Frame, FsAction, FsChoice, FsRow, Have, HeroArt, Hit, Install, JobEnd, Keys, Pick, Place, Rows, Screen,
     SkywardCheck, SkywardEnd, SkywardJob, SkywardStage, Slider, Source, State, Switch, SystemsWork, Target, UsbDrive, UsbLink, Wipe, ADDABLE,
-    BACKUP_PARTS, DATA_PARTITION, DOWNLOADS, FASTBOOT_CHOICES, SCREEN_OFF, TARGETS, TIME_ZONES, WIPES, installs, starting,
+    BACKUP_PARTS, DATA_PARTITION, DOWNLOADS, FASTBOOT_CHOICES, SCREEN_OFF, TARGETS, TIME_ZONES, WIPES, WebBlock, installs, starting,
 };
 use crate::canvas::Canvas;
 use crate::color::Rgba;
@@ -71,14 +71,21 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
         Screen::Settings => settings(cx),
         Screen::Reboot => reboot(cx),
         Screen::Wipe => wipe(cx),
+        Screen::WipeGuard => wipe_guard(cx),
+        Screen::ModuleInstalling => module_installing(cx),
         Screen::Mount => mount(cx),
         Screen::Install => install(cx),
-        Screen::Choose(place) => choose(cx, place),
+        Screen::Choose(place) => choose(cx, place, false),
+        Screen::ChooseModule(place) => choose(cx, place, true),
         Screen::Installing => installing(cx),
         Screen::About => about(cx),
         Screen::Specs => specs(cx),
         Screen::ScreenOff => screen_off(cx),
         Screen::Lock => lock(cx),
+        Screen::Modules => modules(cx),
+        Screen::Module(at) => module(cx, at),
+        Screen::Browser => browser(cx),
+        Screen::BrowserUrl => browser_url(cx),
         Screen::Search => search(cx),
         Screen::Backup => backup(cx),
         Screen::Restore => restore(cx),
@@ -127,6 +134,7 @@ pub fn confirm_label(which: Confirm, s: &State) -> (&'static str, bool) {
             FsAction::Remake(_) => (confirm::CHANGE, true),
         },
         Confirm::Reboot => (confirm::REBOOT, false),
+        Confirm::EnterWipe => (confirm::ENTER_WIPE, true),
         Confirm::Wipe => (confirm::WIPE, true),
         Confirm::Flash => (confirm::FLASH, true),
         Confirm::Backup => (confirm::BACK_UP, false),
@@ -208,9 +216,13 @@ pub fn home(cx: &Ctx) -> Frame {
     let fold = Fold { bar, hint: l.pick(texts::search::HINT), span: cards_top - bar.y };
     out.push(Hit { rect: bar, action: Action::Open(Screen::Search) });
 
-    let sub = match &i.os_version {
-        Some(v) => format!("{} · {v}", i.codename),
-        None => i.codename.clone(),
+    // The version the phone's system names itself in full, read from the
+    // installed system's own files: `PLQ110_17.0.1.200(CN01)`, not the
+    // release alone.
+    let sub = match (&i.build, &i.os_version) {
+        (Some(b), _) => format!("{} · {b}", i.codename),
+        (None, Some(v)) => format!("{} · {v}", i.codename),
+        (None, None) => i.codename.clone(),
     };
     // Under the phone's name the card holds only what asks for something to
     // be done: a battery too low to install on, an update waiting to merge,
@@ -286,13 +298,13 @@ pub fn home(cx: &Ctx) -> Frame {
     y = tools.bottom + t.m.card_gap;
     let target = l.pick(REBOOT_TARGETS[cx.state.reboot].0);
     let system = widgets::list(&mut c, t, f, y, &[
-        Row::new(l.pick(texts::page::WIPE)).icon(RED, Icon::Wipe),
+        Row::new(l.pick(texts::page::MODULES)).icon(BLUE, Icon::Layers),
         Row::new(l.pick(texts::page::ADVANCED)).icon(SLATE, Icon::More),
         Row::new(l.pick(texts::page::SETTINGS)).icon(SLATE, Icon::Gear),
         Row::new(l.pick(texts::page::REBOOT)).icon(ORANGE, Icon::Power).trail(Trail::Value(target)),
     ]);
     out.extend(hits(&system.rows, &[
-        Action::Open(Screen::Wipe),
+        Action::Open(Screen::Modules),
         Action::Open(Screen::Advanced),
         Action::Open(Screen::Settings),
         Action::Open(Screen::Reboot),
@@ -414,18 +426,23 @@ pub fn screen_off(cx: &Ctx) -> Frame {
     Frame::new(t, c, hits(&times.rows, &picks), l.pick(texts::page::SCREEN_TIMEOUT), top)
 }
 
-/// The panel lit again after going dark: the time, the date, and a swipe up
+/// The panel lit again after going dark: the time, the date, and a slide bar
 /// that opens the page that was showing when it went.
 ///
-/// The page is black and holds nothing a touch can press, so that a hand
-/// that found the power key in a pocket finds nothing else there either.
+/// The page is black and holds nothing a touch can press but the bar, so that
+/// a hand that found the power key in a pocket finds nothing else there
+/// either.
 pub fn lock(cx: &Ctx) -> Frame {
     let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
     let m = &t.m;
-    let mut c = Canvas::new(m.w, m.h);
-    c.clear(Rgba::rgb(0, 0, 0));
-    // The clock is asked for here rather than carried in: this page is the
-    // one the status bar's own clock would be behind.
+    // A band of the page rather than the whole of it: the bar is dragged
+    // again and again, and each drag redraws the rows the bar is on, which a
+    // canvas the size of the screen would make the size of the screen's work
+    // every time.
+    let mut c = sheet(cx, m.h, Rgba::rgb(0, 0, 0));
+    // The clock is read here rather than carried in: the page is drawn again
+    // as its minute turns, so this is the time now, not the time it was put
+    // up.
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
@@ -433,11 +450,180 @@ pub fn lock(cx: &Ctx) -> Frame {
     let centre = m.w as f32 / 2.0;
     let time = fmt::clock(now, s.time_zone);
     let date = fmt::date(l, now, s.time_zone);
-    let (at, hint) = (m.h as f32 * 0.40, m.h as f32 - m.dp(96.0));
+    let at = m.h as f32 * 0.40;
     c.text_center(&f.heading, &time, centre, at, m.dp(78.0), Rgba::rgb(255, 255, 255));
     c.text_center(&f.body, &date, centre, at + m.dp(56.0), m.row_title_px, Rgba::rgb(168, 168, 168));
-    c.text_center(&f.body, l.pick(texts::lock::SWIPE), centre, hint, m.row_title_px, Rgba::rgb(136, 136, 136));
+    widgets::unlock_bar(&mut c, t, f, l.pick(texts::lock::SWIPE), s.unlock);
     Frame { back: false, header: false, ..Frame::new(t, c, Vec::new(), "", 0.0) }
+}
+
+/// The KernelSU modules the data partition holds, each with what the system
+/// is to do with it at the next start.
+pub fn modules(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let mut out = Vec::new();
+    let top = t.m.content_top;
+    // What the last install came to, until the page is left.
+    let mut y = top;
+    if let Some(note) = &s.module_note {
+        y = widgets::footnote(&mut c, t, f, y, note);
+    }
+    if let Some(zip) = &s.module_installing {
+        let name = zip.rsplit('/').next().unwrap_or(zip).to_string();
+        y = widgets::footnote(&mut c, t, f, y, &texts::modules::installing(l, &name));
+    }
+    let y = widgets::section(&mut c, t, f, y + t.m.section_block, l.pick(texts::modules::TITLE));
+    let bottom = if s.modules.is_empty() {
+        // A data partition that is not open has no modules to show rather
+        // than none installed, and saying which it is saves a search.
+        let said = match matches!(s.data, Data::Open | Data::Locked { .. }) {
+            true => l.pick(texts::modules::NONE),
+            false => l.pick(texts::modules::CLOSED),
+        };
+        widgets::list(&mut c, t, f, y, &[Row::new(said).trail(Trail::None)]).bottom
+    } else {
+        let lines: Vec<(String, String, bool)> = s
+            .modules
+            .iter()
+            .map(|m| {
+                let said = match (m.removing, m.disabled) {
+                    (true, _) => l.pick(texts::modules::REMOVING),
+                    (_, true) => l.pick(texts::modules::OFF),
+                    _ => l.pick(texts::modules::ON),
+                };
+                let sub = match m.version.is_empty() {
+                    true => said.to_string(),
+                    false => format!("{} · {said}", m.version),
+                };
+                (m.name.clone(), sub, !m.disabled)
+            })
+            .collect();
+        let rows: Vec<Row> = lines.iter().map(|(title, sub, on)| Row::new(title).subtitle(sub).trail(Trail::Switch(*on))).collect();
+        // The list draws the switch; what is under it turns the module on or
+        // off, and the rest of the row opens it, as KernelSU's own page does.
+        let list = widgets::list(&mut c, t, f, y, &rows);
+        for (k, &rect) in list.rows.iter().enumerate() {
+            let switch = Rect::new(rect.x + rect.w - t.m.dp(72.0), rect.y, t.m.dp(72.0), rect.h);
+            out.push(Hit { rect: switch, action: Action::ModuleToggle(k) });
+            out.push(Hit { rect: Rect::new(rect.x, rect.y, rect.w - t.m.dp(72.0), rect.h), action: Action::Open(Screen::Module(k)) });
+        }
+        list.bottom
+    };
+    let bottom = widgets::footnote(&mut c, t, f, bottom, l.pick(texts::modules::NOTE));
+    Frame::new(t, fit(c, t, bottom), out, l.pick(texts::page::MODULES), top)
+}
+
+/// One module: what it is, whether the next start loads it, and whether it is
+/// to be taken away then.
+pub fn module(cx: &Ctx, at: usize) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let mut out = Vec::new();
+    let top = t.m.content_top;
+    let Some(m) = s.modules.get(at) else {
+        let y = widgets::section_first(&mut c, t, f, top, l.pick(texts::modules::TITLE));
+        let bottom = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::modules::GONE)).trail(Trail::None)]).bottom;
+        return Frame::new(t, fit(c, t, bottom), out, l.pick(texts::page::MODULES), top);
+    };
+    let mut facts: Vec<(&str, String)> = vec![(l.pick(texts::modules::ID), m.id.clone())];
+    if !m.version.is_empty() {
+        facts.push((l.pick(texts::modules::VERSION), m.version.clone()));
+    }
+    if !m.author.is_empty() {
+        facts.push((l.pick(texts::modules::AUTHOR), m.author.clone()));
+    }
+    let mut y = widgets::section_first(&mut c, t, f, top, &m.name);
+    y = widgets::info_card(&mut c, t, f, y, &facts);
+    if !m.description.is_empty() {
+        y = widgets::footnote(&mut c, t, f, y, &m.description);
+    }
+    // Whether the next start loads it, and whether it is taken away then.
+    let rows = [
+        Row::new(l.pick(texts::modules::ENABLED)).trail(Trail::Switch(!m.disabled)),
+        Row::new(l.pick(texts::modules::REMOVE)).trail(Trail::Check(m.removing)),
+    ];
+    let list = widgets::list(&mut c, t, f, y + t.m.section_block, &rows);
+    out.push(Hit { rect: list.rows[0], action: Action::ModuleToggle(at) });
+    out.push(Hit { rect: list.rows[1], action: Action::ModuleRemove { at, remove: !m.removing } });
+    let note = if m.removing { l.pick(texts::modules::REMOVE_NOTE) } else { l.pick(texts::modules::ENABLE_NOTE) };
+    let bottom = widgets::footnote(&mut c, t, f, list.bottom, note);
+    Frame::new(t, fit(c, t, bottom), out, l.pick(texts::page::MODULES), top)
+}
+
+/// A page of the web, read as text: the address it came from, its title, its
+/// words, and the links it holds, each of which opens the page it names.
+pub fn browser(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let mut out = Vec::new();
+    let top = t.m.content_top;
+    let address = match s.browser_url.is_empty() {
+        true => l.pick(texts::web::NO_PAGE).to_string(),
+        false => s.browser_url.clone(),
+    };
+    let bar = widgets::list(&mut c, t, f, top, &[Row::new(l.pick(texts::web::ADDRESS)).subtitle(&address).trail(Trail::Arrow)]);
+    out.push(Hit { rect: bar.rows[0], action: Action::Open(Screen::BrowserUrl) });
+    let mut y = bar.bottom;
+    if !s.browser_history.is_empty() {
+        let back = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::web::BACK)).trail(Trail::Arrow)]);
+        out.push(Hit { rect: back.rows[0], action: Action::BrowserBack });
+        y = back.bottom;
+    }
+    let bottom = if s.browser_loading {
+        widgets::footnote(&mut c, t, f, y + t.m.section_block, l.pick(texts::web::LOADING))
+    } else if let Some(why) = &s.browser_why {
+        widgets::footnote(&mut c, t, f, y + t.m.section_block, why)
+    } else if let Some(page) = &s.browser {
+        let mut at = y;
+        if !page.title.is_empty() {
+            at = widgets::section(&mut c, t, f, at + t.m.section_block, &page.title);
+        }
+        // What the page is made of, in the order it comes: a line of its
+        // words is a paragraph of its own, and a picture is laid where it
+        // stands, as wide as the page gives it.
+        let room = (t.m.w as f32 - t.m.title_x * 2.0).max(1.0);
+        for block in &page.blocks {
+            match block {
+                WebBlock::Text(text) => {
+                    let body = text.split('\n').collect::<Vec<_>>().join("\n\n");
+                    at = widgets::paragraph(&mut c, t, f, at, &body);
+                }
+                WebBlock::Image(picture) => {
+                    let (w, h) = (picture.w as f32, picture.h as f32);
+                    let scale = (room / w).min(1.0);
+                    let (dw, dh) = (w * scale, h * scale);
+                    let x = (t.m.w as f32 - dw) / 2.0;
+                    at += t.m.dp(8.0);
+                    c.lay(picture, x.round() as i32, at.round() as i32, 1.0);
+                    at += dh + t.m.dp(8.0);
+                }
+            }
+        }
+        if page.links.is_empty() {
+            at
+        } else {
+            let lines: Vec<(String, String)> = page.links.iter().map(|k| (k.text.clone(), k.url.clone())).collect();
+            let rows: Vec<Row> = lines.iter().map(|(text, url)| Row::new(text).subtitle(url).trail(Trail::Arrow)).collect();
+            let list = widgets::list(&mut c, t, f, at + t.m.section_block, &rows);
+            out.extend(list.rows.iter().enumerate().map(|(k, &rect)| Hit { rect, action: Action::BrowserLink(k) }));
+            list.bottom
+        }
+    } else {
+        widgets::footnote(&mut c, t, f, y + t.m.section_block, l.pick(texts::web::NO_PAGE))
+    };
+    Frame::new(t, fit(c, t, bottom), out, l.pick(texts::page::BROWSER), top)
+}
+
+/// The address to open, typed on the screen's own keyboard.
+pub fn browser_url(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = page(cx);
+    let top = t.m.content_top;
+    let y = widgets::section_first(&mut c, t, f, top, l.pick(texts::web::ADDRESS));
+    let (_, caret) = widgets::text_field(&mut c, t, f, y, &s.browser_url);
+    let (dock, _) = keyboard_dock(t, f, s, l.pick(texts::web::OPEN));
+    Frame { caret: Some(caret), dock: Some(dock), ..Frame::new(t, c, Vec::new(), l.pick(texts::page::BROWSER), top) }
 }
 
 /// Mount manager: the slot's partitions, each with a switch to mount it
@@ -541,7 +727,9 @@ fn about_cards(cx: &Ctx, c: &mut Canvas) -> (Vec<Hit>, f32, f32) {
         Fact { title: l.pick(texts::specs::MODEL), value: i.model.clone(), link: false },
         Fact { title: l.pick(texts::specs::STORAGE), value: storage, link: true },
     ];
-    if let Some(v) = &i.os_version {
+    // The exact build where the system names it, the release otherwise: the
+    // build is what tells two updates of one release apart.
+    if let Some(v) = i.build.as_ref().or(i.os_version.as_ref()) {
         facts.push(Fact { title: l.pick(texts::specs::OS_VERSION), value: v.clone(), link: false });
     }
     if let Some(r) = &i.android {
@@ -596,7 +784,7 @@ pub fn specs(cx: &Ctx) -> Frame {
     grid.push(Spec { icon: Outline::Tag, label: l.pick(texts::specs::CODENAME), value: i.codename.clone() });
     let mut y = widgets::spec_grid(&mut c, t, f, top, &grid);
 
-    if let Some(v) = &i.os_version {
+    if let Some(v) = i.build.as_ref().or(i.os_version.as_ref()) {
         y = widgets::info_card(&mut c, t, f, y + gap, &[(l.pick(texts::specs::OS_VERSION), v.clone())]);
     }
     if let Some(r) = &i.android {
@@ -1439,6 +1627,50 @@ fn wipe_row(w: Wipe, s: &State) -> (&'static str, String) {
     (l.pick(title), what)
 }
 
+/// A KernelSU module being installed: which zip, what its installer says as
+/// it goes, and how it ended.
+pub fn module_installing(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let (mut out, mut rows) = (Vec::new(), None);
+    let top = t.m.content_top;
+    let name = s.module_installing.as_deref().map(|p| p.rsplit('/').next().unwrap_or(p)).unwrap_or_default();
+    let mut y = widgets::section_first(&mut c, t, f, top, &texts::modules::installing(l, name));
+    // How it ended, once it has: the module that went in, or why none did.
+    if let Some(note) = &s.module_note {
+        y = widgets::footnote(&mut c, t, f, y, note);
+    }
+    let bottom = script_output(&mut c, cx, y + t.m.section_block, &mut rows);
+    Frame { rows, ..Frame::new(t, fit(c, t, bottom), out, l.pick(texts::page::MODULES), top) }
+}
+
+/// The guard the wipe page opens behind: what it is for, and the slide that
+/// opens it, so that a stray touch on the way to the page does nothing.
+pub fn wipe_guard(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let m = &t.m;
+    let mut c = page(cx);
+    let mut out = Vec::new();
+    let x = m.w as f32 / 2.0;
+    // The sign sits a third of the way down, its words under it, and the
+    // slide at the foot: what is read first is what the page is for.
+    let sign = m.h as f32 * 0.30;
+    c.fill_circle(x, sign, m.dp(38.0), t.pal.danger_soft);
+    c.text_center(&f.heading, "!", x, sign, m.dp(60.0), t.pal.danger);
+    let room = m.w as f32 - m.title_x * 2.0;
+    let pitch = m.sub_pitch * 1.6;
+    let mut y = sign + m.dp(90.0);
+    for line in [l.pick(texts::wipe_guard::LINE1), l.pick(texts::wipe_guard::LINE2)] {
+        // `centred` answers the height a wrapped line took beyond the first,
+        // so the next line goes a whole pitch past it.
+        let more = widgets::centred(&mut c, &f.body, line, x, y, m.sub_px, m.sub_pitch, t.pal.text, room);
+        y += more + pitch;
+    }
+    let track = widgets::confirm(&mut c, t, f, m.h as f32 - m.dp(150.0), l.pick(texts::confirm::ENTER_WIPE), true, s.confirm);
+    out.push(Hit { rect: track, action: Action::Confirm(Confirm::EnterWipe) });
+    Frame::new(t, c, out, l.pick(texts::page::WIPE), m.content_top)
+}
+
 /// What to erase: everything, as a factory reset does, or parts of it on
 /// their own, the cache partition among them where the phone has one; then
 /// a swipe erases what is chosen.
@@ -1923,6 +2155,7 @@ pub fn advanced(cx: &Ctx) -> Frame {
         Row::new(l.pick(texts::page::FILESYSTEMS)).icon(RED, Icon::Mount),
         Row::new(l.pick(texts::page::LOGS)).icon(ORANGE, Icon::Log),
         Row::new(l.pick(texts::page::UPDATE)).icon(GREEN, Icon::Layers).trail(Trail::Value(update_value(cx))),
+        Row::new(l.pick(texts::page::WIPE)).icon(RED, Icon::Wipe),
     ]);
     let out = hits(&tools.rows, &[
         Action::Open(Screen::Files),
@@ -1931,6 +2164,7 @@ pub fn advanced(cx: &Ctx) -> Frame {
         Action::Open(Screen::Filesystems),
         Action::Open(Screen::Logs),
         Action::Open(Screen::Update),
+        Action::Open(Screen::WipeGuard),
     ]);
     Frame::new(t, c, out, l.pick(texts::page::ADVANCED), top)
 }
@@ -2691,7 +2925,7 @@ pub fn files(cx: &Ctx) -> Frame {
 /// A place's folders and the files in them that can be installed, to
 /// choose one. A USB drive's page waits for one to be plugged in, and the
 /// drive's files show as soon as it is.
-pub fn choose(cx: &Ctx, place: Place) -> Frame {
+pub fn choose(cx: &Ctx, place: Place, module: bool) -> Frame {
     let (s, l) = (cx.state, cx.state.lang);
     let unreadable;
     let absent = match (place, &s.usb_drive) {
@@ -2703,7 +2937,13 @@ pub fn choose(cx: &Ctx, place: Place) -> Frame {
         _ => None,
     };
     let empty = l.pick(texts::choose::NONE);
-    listing(cx, s.folder(Screen::Choose(place)), place_name(l, place), absent, empty, Action::ChooseEntry, l.pick(texts::choose::TITLE))
+    // The same folders list a package and a module; which screen asked says
+    // what the page is for.
+    let screen = match module {
+        true => Screen::ChooseModule(place),
+        false => Screen::Choose(place),
+    };
+    listing(cx, s.folder(screen), place_name(l, place), absent, empty, Action::ChooseEntry, l.pick(texts::choose::TITLE))
 }
 
 /// A folder laid out as the stock file manager lays one out: the path as
@@ -2746,12 +2986,12 @@ fn listing(
 /// drawn as the row comes into view.
 pub fn row(screen: Screen, cx: &Ctx, i: usize, c: &mut Canvas) {
     match screen {
-        Screen::Files | Screen::Choose(_) => {
+        Screen::Files | Screen::Choose(_) | Screen::ChooseModule(_) => {
             let folder = cx.state.folder(screen);
             let entries = folder.entries.as_ref().expect("a folder listed draws its rows");
             files::row(c, cx.t, cx.f, cx.state.lang, &entries[i], folder.listed, cx.state.time_zone);
         }
-        Screen::Installing => widgets::output_row(c, cx.t, cx.f, &cx.state.script_output, i),
+        Screen::Installing | Screen::ModuleInstalling => widgets::output_row(c, cx.t, cx.f, &cx.state.script_output, i),
         Screen::PartWork => {
             let work = cx.state.part_work.as_ref().expect("the page of partition work shows work");
             widgets::output_row(c, cx.t, cx.f, &work.output, i)

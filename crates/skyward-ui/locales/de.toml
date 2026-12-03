@@ -534,6 +534,7 @@ failed = "Screenshot konnte nicht gespeichert werden: {why}"
 not_kept = "Aufbewahrte Screenshots kamen nicht in die Galerie: {why}"
 
 [confirm]
+enter_wipe = "Zum Öffnen schieben"
 install = "Zum Installieren schieben"
 repair = "Zum Reparieren schieben"
 change = "Zum Ändern schieben"
@@ -552,6 +553,8 @@ switch_and_reboot = "Zum Wechseln und Neustarten schieben"
 remove = "Zum Entfernen schieben"
 
 [page]
+browser = "Browser"
+modules = "Module"
 home = "Startseite"
 wlan = "WLAN"
 decrypt = "Entschlüsseln"
@@ -1253,4 +1256,37 @@ connect_usb_drive = "Schließe einen USB-Stick über OTG an, um seine Dateien hi
 usb_drive_format = "Nutze einen USB-Stick, der mit FAT32 oder exFAT formatiert ist. {why}"
 
 [lock]
-swipe = "Nach oben wischen zum Entsperren"
+swipe = "Zum Entsperren nach rechts ziehen"
+
+
+[modules]
+install = "Modul installieren"
+not_a_zip = "Das ist keine Modul-Zip"
+installing = "{name} wird installiert"
+closed = "Zuerst die Data-Partition öffnen"
+title = "KernelSU-Module"
+none = "Keine Module installiert"
+note = "Ein Modul, das den Systemstart verhindert, wird hier abgeschaltet: das System lässt es beim nächsten Start aus und das Modul bleibt installiert."
+on = "An"
+off = "Aus"
+removing = "Wird entfernt"
+id = "Kennung"
+version = "Version"
+author = "Autor"
+enabled = "Beim nächsten Start geladen"
+remove = "Beim nächsten Start entfernen"
+remove_note = "Das System entfernt das Modul beim nächsten Start. Vorher wird nichts entfernt."
+enable_note = "Abschalten lässt das Modul installiert: das System lädt es beim nächsten Start nicht mehr."
+gone = "Dieses Modul liegt nicht mehr auf der Data-Partition"
+
+[web]
+address = "Adresse"
+open = "Öffnen"
+no_page = "Keine Seite geöffnet"
+no_address = "Zuerst eine Adresse eingeben"
+loading = "Lädt…"
+back = "Zurück"
+
+[wipe_guard]
+line1 = "Diese Sperre ist da, damit eine versehentliche Berührung die Seite dahinter nicht öffnet."
+line2 = "Wenn du hierher wolltest, schiebe den Regler unten."

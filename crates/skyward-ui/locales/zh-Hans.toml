@@ -529,6 +529,7 @@ failed = "截图保存失败：{why}"
 not_kept = "暂存的截图未能存入相册：{why}"
 
 [confirm]
+enter_wipe = "滑动进入"
 install = "滑动以安装"
 repair = "滑动以修复"
 change = "滑动以更换"
@@ -547,6 +548,8 @@ switch_and_reboot = "滑动以切换并重启"
 remove = "滑动以删除"
 
 [page]
+browser = "浏览器"
+modules = "模块"
 home = "主页"
 wlan = "WLAN"
 decrypt = "解密"
@@ -1246,4 +1249,37 @@ connect_usb_drive = "通过 OTG 连接 U 盘后，将在此显示其中的文件
 usb_drive_format = "请使用 FAT32 或 exFAT 格式的 U 盘。{why}"
 
 [lock]
-swipe = "上滑解锁"
+swipe = "右滑解锁"
+
+
+[modules]
+install = "从文件安装模块"
+not_a_zip = "这不是模块 zip"
+installing = "正在安装 {name}"
+closed = "先打开 data 分区"
+title = "KernelSU 模块"
+none = "没有已安装的模块"
+note = "让系统起不来的模块在这里关掉：下次启动时系统不再加载它，模块本身仍然留着。"
+on = "已启用"
+off = "已停用"
+removing = "待删除"
+id = "标识"
+version = "版本"
+author = "作者"
+enabled = "下次启动时加载"
+remove = "下次启动时删除"
+remove_note = "系统会在下次启动时删掉这个模块。在那之前什么都不会删。"
+enable_note = "关掉只是不再加载，模块仍然装着；下次启动时系统跳过它。"
+gone = "这个模块已经不在 data 分区上了"
+
+[web]
+address = "网址"
+open = "打开"
+no_page = "还没有打开页面"
+no_address = "先输入网址"
+loading = "正在加载…"
+back = "返回上一页"
+
+[wipe_guard]
+line1 = "此页面是为了防止误触而加入的防护"
+line2 = "如果你确认这不是误触，请滑动下方滑块进入"

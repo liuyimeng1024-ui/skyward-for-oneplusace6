@@ -44,6 +44,12 @@ pub struct DeviceInfo {
     /// Marketed screen diagonal in inches.
     pub screen: Option<f32>,
     pub os_version: Option<String>,
+    /// The version the phone's system names itself in full, such as
+    /// `PLQ110_17.0.1.200(CN01)`: OPPO keeps it in the my_manifest
+    /// partition's own file, which is the last one read and so the one whose
+    /// `ro.build.display.id` stands. The system partition's file carries
+    /// AOSP's build id instead, and odm's an older OPPO one.
+    pub build: Option<String>,
     pub android: Option<String>,
     /// The locale the installed system is built to start in, such as
     /// `zh-CN`.
@@ -170,6 +176,7 @@ pub fn collect_with(cfg: &DeviceConfig, battery: Option<Battery>) -> Result<Devi
         panel: (d.width > 0 && d.height > 0).then_some((d.width, d.height)),
         screen: d.diagonal,
         os_version: system.get(&cfg.device.os_version_prop),
+        build: system.get("ro.build.display.id"),
         android: system.get("ro.build.version.release"),
         locale: system.get("ro.product.locale"),
         security_patch: system.get("ro.build.version.security_patch").map(|s| s.parse()).transpose()?,
@@ -373,7 +380,74 @@ pub fn battery_now() -> Result<Option<Battery>> {
     if let Ok(Some(b)) = battery(Path::new(POWER_SUPPLY)) {
         return Ok(Some(b));
     }
+    // A phone whose gauge answers through its ADSP puts nothing in the class
+    // above: OPLUS keeps what it knows in a folder of its own instead.
+    if let Ok(Some(b)) = oplus_battery() {
+        return Ok(Some(b));
+    }
     from_the_converter()
+}
+
+/// Where OPLUS's charger driver keeps what it knows of the battery.
+const OPLUS_CHG: &str = "/sys/class/oplus_chg/battery";
+/// One line naming the values the driver reports, and one line of them.
+const OPLUS_HEAD: &str = "/sys/class/oplus_chg/battery/battery_log_head";
+const OPLUS_LOG: &str = "/sys/class/oplus_chg/battery/battery_log_content";
+
+/// The battery as OPLUS's charger driver reports it, or `None` where that
+/// driver is not there.
+///
+/// The values come as two lines of comma-separated text, the first naming
+/// them, so each is found by its name and a driver that adds or reorders one
+/// does not put the level where the current was. `ui_soc` is what the phone's
+/// own system shows; `batt_soc` is the gauge's own count, which trails it.
+fn oplus_battery() -> Result<Option<Battery>> {
+    let read = |path: &str| -> Result<Option<String>> {
+        match fs::read_to_string(path) {
+            Ok(text) => Ok(Some(text)),
+            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::WouldBlock) => Ok(None),
+            Err(e) => Err(e).with_context(|| format!("read {path}")),
+        }
+    };
+    let (Some(head), Some(log)) = (read(OPLUS_HEAD)?, read(OPLUS_LOG)?) else { return Ok(None) };
+    let names: Vec<&str> = head.trim().split(',').collect();
+    let values: Vec<&str> = log.trim().split(',').collect();
+    let field = |name: &str| -> Option<&str> {
+        let at = names.iter().position(|n| n.trim() == name)?;
+        values.get(at).map(|v| v.trim()).filter(|v| !v.is_empty())
+    };
+    let number = |name: &str| -> Option<i64> { field(name).and_then(|v| v.parse().ok()) };
+    // Nothing that reads as a level means the driver is up but its gauge is
+    // not, which is what an ADSP that stayed off leaves behind.
+    let Some(level) = number("ui_soc").filter(|v| *v > 0).or_else(|| number("batt_soc")) else { return Ok(None) };
+    let plugged = number("wired_online").is_some_and(|v| v == 1);
+    let full = number("batt_full").is_some_and(|v| v == 1);
+    let current = number("ibat_ma").unwrap_or(0);
+    let charge = match (plugged, full) {
+        (_, true) => Charge::Full,
+        (false, _) => Charge::Discharging,
+        // A charger that carries less than the phone draws leaves the battery
+        // going down while plugged, which the system calls not charging.
+        (true, _) if current > 0 => Charge::Charging,
+        (true, _) => Charge::NotCharging,
+    };
+    // The capacities are the driver's own, in mAh; Android counts them in
+    // µAh.
+    let capacity = |name: &str| -> Option<u64> {
+        fs::read_to_string(format!("{OPLUS_CHG}/{name}")).ok().and_then(|t| t.trim().parse::<u64>().ok()).map(|v| v * 1000)
+    };
+    Ok(Some(Battery {
+        level: level.clamp(0, 100) as u8,
+        charge,
+        temp: number("batt_temp").map(|t| t as i32),
+        health: None,
+        cycles: number("chg_cycle").map(|c| c as u32),
+        design: capacity("design_capacity"),
+        full: capacity("battery_fcc"),
+        voltage: number("vbat_mv").map(|v| (v * 1000) as u64),
+        quick: number("vooc_charging").is_some_and(|v| v == 1) || number("pd_svooc").is_some_and(|v| v == 1),
+        plugged,
+    }))
 }
 
 /// The battery, worked out from the voltage the PMIC measures across it.

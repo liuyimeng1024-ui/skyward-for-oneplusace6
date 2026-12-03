@@ -66,7 +66,27 @@ impl App {
             None => Data::Open,
         };
         self.state.code.clear();
+        // A screen lock kept from the last start, for this same user, is
+        // sent rather than asked for: opening the data partition is not a
+        // thing to do twice for one phone.
+        self.auto_unlock = match (waiting, &self.remembered) {
+            (Some((user, _)), Some((kept, _))) if user == *kept => true,
+            _ => false,
+        };
+        // A screen lock that is not kept has to be asked for, and the page
+        // that asks comes up rather than waiting to be found: the partition
+        // opens as the recovery starts, and a start that stops to ask with
+        // nothing on the screen asking would look stuck.
+        if waiting.is_some() && !self.auto_unlock && self.screen() != Screen::Decrypt {
+            self.open(Screen::Decrypt);
+        }
         self.refresh();
+    }
+
+    /// Keep `code` as what opens `user`'s own files, for the starts after
+    /// this one. The caller writes it down; this only holds it for the run.
+    pub fn remember(&mut self, user: u32, code: String) {
+        self.remembered = Some((user, code));
     }
 
     /// The data partition did not open, and why.

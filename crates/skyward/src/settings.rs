@@ -76,3 +76,56 @@ fn with_metadata<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
     mount::umount(at)?;
     done
 }
+
+/// The screen lock the owner last opened their own files with, kept so that
+/// the next start need not ask for it again: the user it belongs to, and
+/// what they entered.
+const UNLOCK: &str = "/metadata/skyward/unlock.txt";
+const UNLOCK_WRITING: &str = "/metadata/skyward/unlock.txt.new";
+
+/// What was entered last time, if it was kept and belongs to `user`.
+///
+/// It is what a user typed at their own screen lock, kept as they typed it:
+/// anyone who can read /metadata can read it, which is what keeping it
+/// means. The file is written only once a start has shown that it opens
+/// the files it was entered for.
+pub fn unlock_read() -> Result<Option<(u32, String)>> {
+    let text = match fs::read_to_string(UNLOCK) {
+        Ok(text) => text,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).with_context(|| format!("read {UNLOCK}")),
+    };
+    let (user, code) = text.split_once('\n').context("unlock.txt holds no line break")?;
+    let user = user.trim().parse::<u32>().with_context(|| format!("unlock.txt names no user: {user:?}"))?;
+    Ok(Some((user, code.trim_end_matches('\n').to_string())))
+}
+
+/// Keep `code` as what opens `user`'s own files.
+pub fn unlock_write(user: u32, code: &str) -> Result<()> {
+    with_metadata(|| {
+        skyward_vab::metadata_writable(true)?;
+        let wrote = write_unlock(user, code);
+        let back = skyward_vab::metadata_writable(false);
+        wrote?;
+        back
+    })
+}
+
+fn write_unlock(user: u32, code: &str) -> Result<()> {
+    fs::create_dir_all(FOLDER).with_context(|| format!("make {FOLDER}"))?;
+    let mut file = File::create(UNLOCK_WRITING).with_context(|| format!("make {UNLOCK_WRITING}"))?;
+    file.write_all(format!("{user}\n{code}\n").as_bytes()).with_context(|| format!("write {UNLOCK_WRITING}"))?;
+    file.sync_all().with_context(|| format!("write {UNLOCK_WRITING}"))?;
+    fs::rename(UNLOCK_WRITING, UNLOCK).with_context(|| format!("move {UNLOCK_WRITING} over {UNLOCK}"))?;
+    File::open(FOLDER).and_then(|folder| folder.sync_all()).with_context(|| format!("write {FOLDER}"))
+}
+
+/// Forget what was kept: it did not open what it was entered for, or the
+/// screen lock has been changed since.
+pub fn unlock_forget() -> Result<()> {
+    match fs::remove_file(UNLOCK) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e).with_context(|| format!("remove {UNLOCK}")),
+    }
+}

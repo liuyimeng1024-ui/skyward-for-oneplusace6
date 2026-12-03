@@ -319,7 +319,14 @@ impl App {
         }
         self.shown = Some(view);
 
-        widgets::status_bar(out, &t, f, &self.bar(clock, info), t.pal.status);
+        // The lock shows the time in the middle of the screen, where it is
+        // read from across a room; the bar's small one beside it would be the
+        // same minute twice.
+        let bar_clock = match screen {
+            Screen::Lock => "",
+            _ => clock,
+        };
+        widgets::status_bar(out, &t, f, &self.bar(bar_clock, info), t.pal.status);
         if let Some((text, _)) = &self.toast {
             widgets::toast(out, &t, f, text);
         }

@@ -529,6 +529,7 @@ failed = "Tidak dapat menyimpan screenshot: {why}"
 not_kept = "Screenshot yang disimpan sementara tidak dapat masuk ke galeri: {why}"
 
 [confirm]
+enter_wipe = "Geser untuk masuk"
 install = "Geser untuk instal"
 repair = "Geser untuk perbaiki"
 change = "Geser untuk ubah"
@@ -547,6 +548,8 @@ switch_and_reboot = "Geser untuk beralih dan mulai ulang"
 remove = "Geser untuk hapus"
 
 [page]
+browser = "Peramban"
+modules = "Modul"
 home = "Beranda"
 wlan = "Wi-Fi"
 decrypt = "Dekripsi"
@@ -1246,4 +1249,37 @@ connect_usb_drive = "Hubungkan drive USB melalui OTG untuk melihat filenya di si
 usb_drive_format = "Gunakan drive USB berformat FAT32 atau exFAT. {why}"
 
 [lock]
-swipe = "Geser ke atas untuk membuka"
+swipe = "Geser ke kanan untuk membuka"
+
+
+[modules]
+install = "Pasang modul"
+not_a_zip = "Ini bukan zip modul"
+installing = "Memasang {name}"
+closed = "Buka partisi data dulu"
+title = "Modul KernelSU"
+none = "Tidak ada modul terpasang"
+note = "Modul yang membuat sistem gagal menyala dimatikan di sini: sistem melewatinya saat boot berikutnya dan modulnya tetap terpasang."
+on = "Aktif"
+off = "Mati"
+removing = "Akan dihapus"
+id = "Id"
+version = "Versi"
+author = "Penulis"
+enabled = "Dimuat saat boot berikutnya"
+remove = "Hapus saat boot berikutnya"
+remove_note = "Sistem menghapus modul saat boot berikutnya. Sebelum itu tidak ada yang dihapus."
+enable_note = "Mematikan modul tidak menghapusnya: sistem berhenti memuatnya saat boot berikutnya."
+gone = "Modul ini tidak ada lagi di partisi data"
+
+[web]
+address = "Alamat"
+open = "Buka"
+no_page = "Tidak ada halaman terbuka"
+no_address = "Ketik alamat dulu"
+loading = "Memuat…"
+back = "Kembali"
+
+[wipe_guard]
+line1 = "Penjaga ini ada agar sentuhan tak sengaja tidak membuka halaman di baliknya."
+line2 = "Jika memang ingin ke sini, geser bilah di bawah."

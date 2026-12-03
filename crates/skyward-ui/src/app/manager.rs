@@ -276,7 +276,7 @@ impl App {
                 self.say(self.state.lang.pick(said), now);
             }
             None => {
-                self.wake(now);
+                self.wake_for_work(now);
                 self.refresh();
             }
         }

@@ -539,6 +539,7 @@ failed = "No se pudo guardar la captura de pantalla: {why}"
 not_kept = "Las capturas de pantalla retenidas no pudieron pasar a la galería: {why}"
 
 [confirm]
+enter_wipe = "Desliza para entrar"
 install = "Desliza para instalar"
 repair = "Desliza para reparar"
 change = "Desliza para cambiar"
@@ -557,6 +558,8 @@ switch_and_reboot = "Desliza para cambiar y reiniciar"
 remove = "Desliza para quitar"
 
 [page]
+browser = "Navegador"
+modules = "Módulos"
 home = "Inicio"
 wlan = "Wi-Fi"
 decrypt = "Descifrar"
@@ -1260,4 +1263,37 @@ connect_usb_drive = "Conecta una unidad USB por OTG para ver aquí sus archivos.
 usb_drive_format = "Usa una unidad USB con formato FAT32 o exFAT. {why}"
 
 [lock]
-swipe = "Desliza hacia arriba para desbloquear"
+swipe = "Desliza a la derecha para desbloquear"
+
+
+[modules]
+install = "Instalar un módulo"
+not_a_zip = "Esto no es un zip de módulo"
+installing = "Instalando {name}"
+closed = "Abre primero la partición de datos"
+title = "Módulos de KernelSU"
+none = "No hay módulos instalados"
+note = "Un módulo que impide arrancar el sistema se desactiva aquí: el sistema lo omite en el próximo arranque y el módulo sigue instalado."
+on = "Activado"
+off = "Desactivado"
+removing = "Se eliminará"
+id = "Identificador"
+version = "Versión"
+author = "Autor"
+enabled = "Se carga en el próximo arranque"
+remove = "Eliminar en el próximo arranque"
+remove_note = "El sistema elimina el módulo en el próximo arranque. Antes no se elimina nada."
+enable_note = "Desactivar deja el módulo instalado: el sistema deja de cargarlo en el próximo arranque."
+gone = "Este módulo ya no está en la partición de datos"
+
+[web]
+address = "Dirección"
+open = "Abrir"
+no_page = "No hay ninguna página abierta"
+no_address = "Escribe primero una dirección"
+loading = "Cargando…"
+back = "Atrás"
+
+[wipe_guard]
+line1 = "Esta protección existe para que un toque accidental no abra la página que hay detrás."
+line2 = "Si querías venir aquí, desliza la barra de abajo."

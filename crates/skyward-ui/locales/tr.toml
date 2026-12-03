@@ -534,6 +534,7 @@ failed = "Ekran görüntüsü kaydedilemedi: {why}"
 not_kept = "Saklanan ekran görüntüleri galeriye eklenemedi: {why}"
 
 [confirm]
+enter_wipe = "Girmek için kaydırın"
 install = "Yüklemek için kaydırın"
 repair = "Onarmak için kaydırın"
 change = "Değiştirmek için kaydırın"
@@ -552,6 +553,8 @@ switch_and_reboot = "Geçip yeniden başlatmak için kaydırın"
 remove = "Kaldırmak için kaydırın"
 
 [page]
+browser = "Tarayıcı"
+modules = "Modüller"
 home = "Ana sayfa"
 wlan = "Wi-Fi"
 decrypt = "Şifreyi çöz"
@@ -1253,4 +1256,37 @@ connect_usb_drive = "Dosyalarını burada görmek için OTG ile bir USB bellek b
 usb_drive_format = "FAT32 veya exFAT olarak biçimlendirilmiş bir USB bellek kullanın. {why}"
 
 [lock]
-swipe = "Kilidi açmak için yukarı kaydırın"
+swipe = "Kilidi açmak için sağa kaydırın"
+
+
+[modules]
+install = "Modül kur"
+not_a_zip = "Bu bir modül zip değil"
+installing = "{name} kuruluyor"
+closed = "Önce data bölümünü açın"
+title = "KernelSU modülleri"
+none = "Kurulu modül yok"
+note = "Sistemin açılmasını engelleyen bir modül burada kapatılır: sistem onu bir sonraki açılışta atlar, modül kurulu kalır."
+on = "Açık"
+off = "Kapalı"
+removing = "Kaldırılacak"
+id = "Kimlik"
+version = "Sürüm"
+author = "Yazar"
+enabled = "Bir sonraki açılışta yüklenir"
+remove = "Bir sonraki açılışta kaldır"
+remove_note = "Sistem modülü bir sonraki açılışta kaldırır. Ondan önce hiçbir şey kaldırılmaz."
+enable_note = "Kapatmak modülü kurulu bırakır: sistem bir sonraki açılışta onu yüklemeyi bırakır."
+gone = "Bu modül artık data bölümünde değil"
+
+[web]
+address = "Adres"
+open = "Aç"
+no_page = "Açık sayfa yok"
+no_address = "Önce bir adres yazın"
+loading = "Yükleniyor…"
+back = "Geri"
+
+[wipe_guard]
+line1 = "Bu koruma, yanlışlıkla dokunmanın arkasındaki sayfayı açmaması için var."
+line2 = "Buraya gelmek istediyseniz aşağıdaki çubuğu kaydırın."

@@ -38,7 +38,16 @@ pub fn set_mtp(on: bool) {
 
 /// Ask init for `config` and wait until it is in place. Going to "none"
 /// also waits for adbd to be gone, so its function is free.
+///
+/// A port already carrying `config` is left alone: writing the property it
+/// already holds makes init run the action for it again, and that action
+/// fails on the function link it finds in place and on a gadget already
+/// bound, which takes the port down and up again — the computer sees the
+/// phone leave and come back, and adb with it.
 pub fn set(config: &str, timeout: Duration) -> Result<()> {
+    if config != "none" && prop("sys.usb.config").as_deref() == Some(config) && prop("sys.usb.state").as_deref() == Some(config) {
+        return Ok(());
+    }
     // The controller the phone's bootloader named, which a stock recovery
     // sets from its own init; a recovery that has not seen that line yet
     // would otherwise ask init to bind a gadget to no controller.
